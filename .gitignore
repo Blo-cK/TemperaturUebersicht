@@ -1,0 +1,19 @@
+# PlatformIO & Build-Artefakte
+.pio/
+.pioenvs/
+.piolibdeps/
+*.bin
+*.elf
+
+# Lokale Python-Umgebung
+.venv/
+venv/
+__pycache__/
+
+# Editor- & Betriebssystem-Dateien
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~

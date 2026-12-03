@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TempÜbersicht · ESP32-POE-ISO</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Globale Kopfzeile mit Navigation & stufenloser Gesamt-Skalierung -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">TempÜbersicht</div>
+        <div class="brand-sub" id="hdr-status">Verbinde…</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
+      <button class="nav-tab active" data-tab="overview" onclick="App.switchTab('overview')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Übersicht</span>
+      </button>
+      <button class="nav-tab" data-tab="groups" onclick="App.switchTab('groups')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Gruppen</span>
+      </button>
+      <button class="nav-tab" data-tab="analytics" onclick="App.switchTab('analytics')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Auswertung &amp; Export</span>
+      </button>
+      <button class="nav-tab" data-tab="settings" onclick="App.switchTab('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Einstellungen</span>
+      </button>
+    </nav>
+
+    <!-- Gesamt-Skalierung (UI-Zoom) & Theme -->
+    <div class="topbar-tools">
+      <div class="scale-control" title="Gesamte Darstellung vergrößern/verkleinern (Alt + / Alt - / Alt 0)">
+        <button class="btn-icon" onclick="App.stepScale(-0.1)" aria-label="Darstellung verkleinern">A−</button>
+        <input id="ui-scale-slider" type="range" min="70" max="200" step="5" value="100"
+               oninput="App.previewScale(this.value)" onchange="App.setScale(this.value / 100)"
+               aria-label="Darstellungsgröße in Prozent" />
+        <button class="scale-readout" id="ui-scale-label" onclick="App.setScale(1)" title="Klicken für 100 %">100%</button>
+        <button class="btn-icon" onclick="App.stepScale(0.1)" aria-label="Darstellung vergrößern">A+</button>
+      </div>
+      <button class="btn-icon theme-btn" onclick="App.toggleTheme()" title="Hell-/Dunkelmodus umschalten" aria-label="Farbschema wechseln">
+        <span id="theme-icon">☀</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Warnbanner bei aktiven Grenzwert-Überschreitungen -->
+  <div id="alert-banner" class="alert-banner hidden"></div>
+
+  <main class="container">
+    <!-- ================================================================== -->
+    <!-- SEITE 1: ÜBERSICHT (KPI-Kacheln + Hauptgraph)                      -->
+    <!-- ================================================================== -->
+    <section id="view-overview" class="view active">
+      <!-- Live Sensor-Kacheln -->
+      <div id="kpi-grid" class="kpi-grid"></div>
+
+      <!-- Hauptgraph-Karte -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Gesamtverlauf</h2>
+            <p class="card-subtitle" id="main-chart-meta">Lade Zeitreihen…</p>
+          </div>
+
+          <div class="toolbar-wrap">
+            <!-- Anzeigemodus: Einzelwerte / Mittelwerte / Beides -->
+            <div class="seg-group" role="group" aria-label="Kurvenmodus">
+              <button class="seg-btn active" data-mode="individual" onclick="App.setMainMode('individual')">Einzelwerte</button>
+              <button class="seg-btn" data-mode="average" onclick="App.setMainMode('average')">Mittelwerte</button>
+              <button class="seg-btn" data-mode="both" onclick="App.setMainMode('both')">Kombiniert</button>
+            </div>
+
+            <!-- Min/Max Band & Bildexport -->
+            <label class="chk-pill" title="Zeigt Minimum/Maximum-Spanne verdichteter Intervalle als Schattenband">
+              <input type="checkbox" id="chk-minmax" checked onchange="App.redrawMainChart()" />
+              <span>Min/Max-Band</span>
+            </label>
+            <button class="btn btn-ghost btn-sm" onclick="App.exportCanvasPng('main-canvas', 'gesamtverlauf.png')" title="Aktuellen Graphen als PNG speichern">
+              PNG
+            </button>
+          </div>
+        </div>
+
+        <!-- Zeitraum-Auswahl -->
+        <div class="range-bar">
+          <div class="seg-group" id="main-range-btns">
+            <button class="seg-btn" data-range="900" onclick="App.setMainRange(900)">15 Min</button>
+            <button class="seg-btn active" data-range="3600" onclick="App.setMainRange(3600)">1 Std</button>
+            <button class="seg-btn" data-range="21600" onclick="App.setMainRange(21600)">6 Std</button>
+            <button class="seg-btn" data-range="86400" onclick="App.setMainRange(86400)">24 Std</button>
+            <button class="seg-btn" data-range="604800" onclick="App.setMainRange(604800)">7 Tage</button>
+            <button class="seg-btn" data-range="2592000" onclick="App.setMainRange(2592000)">30 Tage</button>
+            <button class="seg-btn" data-range="31536000" onclick="App.setMainRange(31536000)">1 Jahr</button>
+            <button class="seg-btn" data-range="custom" onclick="App.setMainRange('custom')">Zeitraum…</button>
+          </div>
+
+          <div id="main-custom-range" class="custom-range hidden">
+            <input type="datetime-local" id="main-from" class="input input-sm" />
+            <span class="muted">bis</span>
+            <input type="datetime-local" id="main-to" class="input input-sm" />
+            <button class="btn btn-primary btn-sm" onclick="App.applyMainCustomRange()">Laden</button>
+          </div>
+        </div>
+
+        <!-- Gruppen- & Sensor-Auswahl-Leiste -->
+        <div class="filter-panel">
+          <div class="filter-row" id="main-group-filters"></div>
+          <div class="filter-row" id="main-sensor-filters"></div>
+        </div>
+
+        <!-- Canvas-Bereich (skalierbare Höhe) -->
+        <div class="chart-stage chart-stage-lg">
+          <canvas id="main-canvas"></canvas>
+          <div id="main-tooltip" class="chart-tooltip hidden"></div>
+        </div>
+        <!-- ΔT-Graph der Sensorpaare (eigene Achse in Kelvin, gleiche Zeitachse) -->
+        <div id="pair-chart-wrap" class="hidden">
+          <div class="pair-chart-title">Temperaturdifferenzen (ΔT)</div>
+          <div class="chart-stage chart-stage-sm">
+            <canvas id="pair-canvas"></canvas>
+            <div id="pair-tooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </div>
+        <div class="chart-hint">
+          Tipp: Mausrad zum Rein-/Rauszoomen und Ziehen zum Verschieben (lädt den sichtbaren Zeitraum automatisch nach) · Doppelklick setzt Zoom zurück ·
+          <strong>Shift + Ziehen</strong> markiert einen Zeitbereich und zeigt Mittelwert, Min und Max jeder Kurve.
+        </div>
+        <div id="sel-stats" class="sel-stats hidden"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SEITE 2: GRUPPEN-UNTERSEITE (Je Gruppe eigener Graph + Mittelwert) -->
+    <!-- ================================================================== -->
+    <section id="view-groups" class="view">
+      <div class="card card-compact">
+        <div class="flex-between">
+          <div>
+            <h2 class="card-title">Gruppen-Übersicht</h2>
+            <p class="card-subtitle">Jede Gruppe zeigt ihren Gruppen-Mittelwert (kräftige Linie) sowie ihre einzelnen Sensoren.</p>
+          </div>
+          <div class="seg-group" id="grp-range-btns">
+            <button class="seg-btn" data-grange="900" onclick="App.setGroupsRange(900)">15 Min</button>
+            <button class="seg-btn active" data-grange="3600" onclick="App.setGroupsRange(3600)">1 Std</button>
+            <button class="seg-btn" data-grange="21600" onclick="App.setGroupsRange(21600)">6 Std</button>
+            <button class="seg-btn" data-grange="86400" onclick="App.setGroupsRange(86400)">24 Std</button>
+            <button class="seg-btn" data-grange="604800" onclick="App.setGroupsRange(604800)">7 Tage</button>
+            <button class="seg-btn" data-grange="2592000" onclick="App.setGroupsRange(2592000)">30 Tage</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="groups-charts-container" class="groups-stack"></div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SEITE 3: AUSWERTUNG, DELTA-T & EXPORT                              -->
+    <!-- ================================================================== -->
+    <section id="view-analytics" class="view">
+      <!-- Zeitraum & Datenabfrage -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Zeitraum-Auswertung &amp; Datenexport</h2>
+            <p class="card-subtitle">Mittelwerte, Extremwerte mit Zeitstempel, Verlaufstrends und Differenzberechnung (ΔT)</p>
+          </div>
+          <div class="seg-group" id="ana-preset-btns">
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('1h', this)">Letzte 1h</button>
+            <button class="seg-btn active" onclick="App.setAnalyticsPreset('24h', this)">Letzte 24h</button>
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('today', this)">Heute</button>
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('yesterday', this)">Gestern</button>
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('7d', this)">7 Tage</button>
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('30d', this)">30 Tage</button>
+            <button class="seg-btn" onclick="App.setAnalyticsPreset('365d', this)">1 Jahr</button>
+          </div>
+        </div>
+
+        <div class="ana-controls-grid">
+          <div class="field">
+            <label>Von (Startzeit)</label>
+            <input type="datetime-local" id="ana-from" class="input" />
+          </div>
+          <div class="field">
+            <label>Bis (Endzeit)</label>
+            <input type="datetime-local" id="ana-to" class="input" />
+          </div>
+          <div class="field">
+            <label>Datenauflösung</label>
+            <select id="ana-tier" class="input">
+              <option value="auto">Automatisch (optimal)</option>
+              <option value="raw">Rohdaten (z. B. 10s)</option>
+              <option value="1m">1× pro Minute</option>
+              <option value="1h">1× pro Stunde</option>
+              <option value="1d">1× pro Tag</option>
+            </select>
+          </div>
+          <div class="field field-end">
+            <button class="btn btn-primary" onclick="App.loadAnalytics()">Auswertung berechnen</button>
+          </div>
+        </div>
+
+        <!-- Export-Leiste -->
+        <div class="export-bar">
+          <div class="export-info">
+            <strong>Daten exportieren</strong>
+            <span class="muted">Exportiert den oben gewählten Zeitraum &amp; die Auflösung direkt von der SD-Karte:</span>
+          </div>
+          <div class="export-actions">
+            <button class="btn btn-secondary" onclick="App.triggerExport('csv_de')">⬇ CSV (Excel Deutsch)</button>
+            <button class="btn btn-ghost" onclick="App.triggerExport('csv')">⬇ CSV (Standard)</button>
+            <button class="btn btn-ghost" onclick="App.triggerExport('json')">⬇ JSON</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gruppen-Auswertung -->
+      <div class="card" id="ana-groups-card">
+        <h3 class="section-title">Gruppen-Mittelwerte im Zeitraum</h3>
+        <div class="table-wrap">
+          <table class="data-table" id="ana-groups-table">
+            <thead>
+              <tr>
+                <th>Gruppe</th>
+                <th>Sensoren</th>
+                <th>Mittelwert (Ø)</th>
+                <th>Minimum</th>
+                <th>Maximum</th>
+                <th>Spannweite</th>
+                <th>Trend</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sensor-Auswertung -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <h3 class="section-title">Einzelsensoren im Zeitraum</h3>
+          <input type="search" id="ana-search" class="input input-sm" placeholder="Sensor oder Gruppe filtern…" oninput="App.renderAnalyticsTables()" />
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="ana-sensors-table">
+            <thead>
+              <tr>
+                <th>Sensor</th>
+                <th>Gruppen</th>
+                <th>Mittelwert (Ø)</th>
+                <th>Minimum (Zeitpunkt)</th>
+                <th>Maximum (Zeitpunkt)</th>
+                <th>Δ Start → Ende</th>
+                <th>Trend (°C/h)</th>
+                <th>Messpunkte</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Interaktiver Delta-T Rechner -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Differenz-Auswertung (ΔT = Quelle A − Quelle B)</h3>
+            <p class="card-subtitle">Ideal z. B. für Vorlauf minus Rücklauf, Innen minus Außen oder Schichtladung</p>
+          </div>
+        </div>
+
+        <div class="dt-controls">
+          <div class="field">
+            <label>Quelle A (Minuend)</label>
+            <select id="dt-sel-a" class="input" onchange="App.computeDeltaT()"></select>
+          </div>
+          <div class="dt-minus">−</div>
+          <div class="field">
+            <label>Quelle B (Subtrahend)</label>
+            <select id="dt-sel-b" class="input" onchange="App.computeDeltaT()"></select>
+          </div>
+          <div class="dt-kpis" id="dt-kpis"></div>
+        </div>
+
+        <div class="chart-stage chart-stage-sm">
+          <canvas id="dt-canvas"></canvas>
+          <div id="dt-tooltip" class="chart-tooltip hidden"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- SEITE 4: EINSTELLUNGEN (Sensoren, Gruppen, SD-Speicher, Netzwerk)  -->
+    <!-- ================================================================== -->
+    <section id="view-settings" class="view">
+      <div class="settings-grid">
+        <!-- 1. Gruppen verwalten -->
+        <div class="card">
+          <div class="flex-between mb-2">
+            <div>
+              <h3 class="card-title">Gruppen / Tags verwalten</h3>
+              <p class="card-subtitle">Sensoren können gleichzeitig mehreren Gruppen zugeordnet werden.</p>
+            </div>
+          </div>
+          <div class="inline-form mb-3">
+            <input type="color" id="new-grp-color" value="#10b981" class="color-picker" title="Gruppenfarbe" />
+            <input type="text" id="new-grp-name" class="input" maxlength="64" placeholder="Neue Gruppe (z. B. Heizkreis EG, Vorlauf…)" onkeydown="if (event.key === 'Enter') App.saveGroup(0)" />
+            <button class="btn btn-primary" onclick="App.saveGroup(0)">+ Anlegen</button>
+          </div>
+          <div id="settings-groups-list" class="item-list"></div>
+        </div>
+
+        <!-- 2. Darstellungs- & Skalierungs-Schnellwahl -->
+        <div class="card">
+          <h3 class="card-title">Darstellung &amp; Skalierung</h3>
+          <p class="card-subtitle mb-3">Skaliert Schriften, Buttons, Tabellen und Graphen stufenlos für jedes Display.</p>
+          <div class="preset-pills mb-3">
+            <button class="btn btn-ghost btn-sm" onclick="App.setScale(0.85)">Kompakt (85 %)</button>
+            <button class="btn btn-secondary btn-sm" onclick="App.setScale(1.0)">Standard (100 %)</button>
+            <button class="btn btn-ghost btn-sm" onclick="App.setScale(1.25)">Groß (125 %)</button>
+            <button class="btn btn-ghost btn-sm" onclick="App.setScale(1.5)">Tablet (150 %)</button>
+            <button class="btn btn-ghost btn-sm" onclick="App.setScale(1.85)">Wanddisplay (185 %)</button>
+          </div>
+          <p class="muted text-sm">Tastenkürzel überall auf der Seite: <code>Alt</code> + <code>+</code> / <code>Alt</code> + <code>-</code> / <code>Alt</code> + <code>0</code>.</p>
+        </div>
+      </div>
+
+      <!-- 3. ΔT-Paare -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <div>
+            <h3 class="card-title">Temperaturdifferenzen (ΔT-Paare)</h3>
+            <p class="card-subtitle">Sensor oder Gruppen-Mittelwert, z. B. Vorlauf − Rücklauf oder Ø Quelle ein − Ø Quelle aus. Erscheinen als Kachel und eigener ΔT-Graph auf der Übersicht. Änderungen werden sofort gespeichert.</p>
+          </div>
+        </div>
+        <div class="inline-form mb-3 pair-form">
+          <input type="color" id="new-pair-color" value="#f97316" class="color-picker" title="Kurvenfarbe" />
+          <input type="text" id="new-pair-name" class="input" maxlength="64" placeholder="Name (z. B. Heizkreis ΔT)" onkeydown="if (event.key === 'Enter') App.savePair(0)" />
+          <select id="new-pair-a" class="input"></select>
+          <span class="pair-minus">−</span>
+          <select id="new-pair-b" class="input"></select>
+          <button class="btn btn-primary" onclick="App.savePair(0)">+ Anlegen</button>
+        </div>
+        <div id="settings-pairs-list" class="item-list"></div>
+      </div>
+
+      <!-- 4. Sensoren konfigurieren -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <div>
+            <h3 class="card-title">Angeschlossene &amp; bekannte Temperatursensoren</h3>
+            <p class="card-subtitle">Tipp zum Zuordnen: Halte einen Sensor 5–10 Sekunden zwischen den Fingern – er leuchtet hier sofort mit <strong>🔥 Erwärmt sich</strong> auf!</p>
+          </div>
+        </div>
+        <div id="settings-sensors-list" class="sensor-cfg-list"></div>
+      </div>
+
+      <!-- 4. Datenspeicherung, Downsampling & 32-GB-SD-Reichweitenrechner -->
+      <div class="card">
+        <div class="flex-between mb-3">
+          <div>
+            <h3 class="card-title">Datenspeicherung, Reduktionsstufen &amp; SD-Kartenschonung</h3>
+            <p class="card-subtitle">Messwerte werden im ESP-RAM gesammelt und gebündelt geschrieben, um die Flash-Zellen der microSD maximal zu schonen.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary btn-sm" onclick="App.flushSdNow()" title="Vor dem Entnehmen der SD-Karte anklicken!">💾 Puffer jetzt auf SD sichern</button>
+            <button class="btn btn-ghost btn-sm" onclick="App.remountSd()">🔄 SD neu einbinden</button>
+            <button class="btn btn-ghost btn-sm" onclick="App.restartDevice()" title="Sichert zuerst alle Messwerte auf die SD-Karte">⏻ Neustart</button>
+          </div>
+        </div>
+
+        <!-- SD Status-Balken & Live-Rechner -->
+        <div class="sd-meter-box" id="sd-meter-box"></div>
+
+        <div class="form-grid-3 mt-3">
+          <div class="field">
+            <label>Basis-Speicherintervall (Rohdaten)</label>
+            <div class="input-unit">
+              <input type="number" id="cfg-save-sec" min="2" max="3600" value="10" class="input" oninput="App.recalcStoragePreview()" />
+              <span>Sekunden (Default: 10)</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>SD-Schreibbündelung (Flash-Schonung)</label>
+            <div class="input-unit">
+              <input type="number" id="cfg-flush-sec" min="10" max="3600" value="10" class="input" oninput="App.recalcStoragePreview()" />
+              <span>Sekunden (10 = max. 10 s Datenverlust bei Stromausfall)</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Schwellwert 1 → Reduktion auf 1×/Minute ab</label>
+            <div class="input-unit">
+              <input type="number" id="cfg-ret-raw" min="1" max="3650" value="7" class="input" oninput="App.recalcStoragePreview()" />
+              <span>Tagen (Rohdaten-Vorhalt)</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Schwellwert 2 → Reduktion auf 1×/Stunde ab</label>
+            <div class="input-unit">
+              <input type="number" id="cfg-ret-1m" min="1" max="36500" value="90" class="input" oninput="App.recalcStoragePreview()" />
+              <span>Tagen (Minutendaten-Vorhalt)</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Stunden- &amp; Tageswerte (Min/Max/Avg)</label>
+            <div class="muted text-sm">Werden immer dauerhaft aufbewahrt (nur wenige KB pro Sensor und Jahr).</div>
+          </div>
+        </div>
+
+        <div class="mt-3 flex-end">
+          <button class="btn btn-primary" onclick="App.saveStorageSettings()">Speicher-Einstellungen übernehmen</button>
+        </div>
+      </div>
+
+      <!-- 5. Netzwerk (LAN/PoE) & Systemzeit -->
+      <div class="card">
+        <div class="flex-between mb-3">
+          <div>
+            <h3 class="card-title">Netzwerk (LAN / PoE) &amp; Systemzeit</h3>
+            <p class="card-subtitle" id="net-live-summary">Lade Netzwerkstatus…</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="App.syncBrowserTime()">🕒 Uhrzeit jetzt mit Browser synchronisieren</button>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="field">
+            <label>IP-Vergabe</label>
+            <select id="net-mode" class="input" onchange="App.toggleStaticIpFields()">
+              <option value="dhcp">DHCP (Automatisch vom Router)</option>
+              <option value="static">Feste (Statische) IP-Adresse</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Hostname im lokalen Netz (.local)</label>
+            <input type="text" id="net-host" class="input" value="tempuebersicht" />
+          </div>
+          <div class="field">
+            <label>NTP-Zeitserver</label>
+            <input type="text" id="net-ntp" class="input" value="pool.ntp.org" />
+          </div>
+        </div>
+
+        <div id="net-static-fields" class="form-grid-4 mt-2 hidden">
+          <div class="field"><label>Feste IP-Adresse</label><input type="text" id="net-ip" class="input" placeholder="192.168.1.200" /></div>
+          <div class="field"><label>Subnetzmaske</label><input type="text" id="net-mask" class="input" placeholder="255.255.255.0" /></div>
+          <div class="field"><label>Gateway</label><input type="text" id="net-gw" class="input" placeholder="192.168.1.1" /></div>
+          <div class="field"><label>DNS-Server</label><input type="text" id="net-dns" class="input" placeholder="192.168.1.1" /></div>
+        </div>
+
+        <div class="mt-3 flex-end">
+          <button class="btn btn-primary" onclick="App.saveNetworkSettings()">Netzwerk-Konfiguration speichern</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
