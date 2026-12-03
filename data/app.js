@@ -739,6 +739,8 @@ const App = (() => {
       state.pairs = (data.pairs || []).slice().sort((a, b) => a.id - b.id);
       state.network = data.network || {};
       state.storage = data.storage || {};
+      const fwEl = document.getElementById('fw-version');
+      if (fwEl && data.firmware) fwEl.textContent = data.firmware;
 
       // Beim allerersten Laden alle sichtbaren Sensoren im Hauptgraphen auswählen,
       // danach jeden neu angeschlossenen Sensor sofort einblenden.
@@ -2264,10 +2266,14 @@ const App = (() => {
       toast('Neustart konnte nicht ausgelöst werden.');
       return;
     }
-    // Warten, bis das Gerät wieder antwortet, dann Seite neu laden
+    await waitForDeviceAndReload();
+  }
+
+  // Warten, bis das Gerät nach einem Neustart wieder antwortet, dann Seite neu laden
+  async function waitForDeviceAndReload() {
     const started = Date.now();
     await new Promise(res => setTimeout(res, 4000));
-    while (Date.now() - started < 90000) {
+    while (Date.now() - started < 120000) {
       try {
         const r = await fetch('/api/state', { cache: 'no-store' });
         if (r.ok) { location.reload(); return; }
@@ -2275,6 +2281,53 @@ const App = (() => {
       await new Promise(res => setTimeout(res, 2000));
     }
     toast('Gerät antwortet nicht – bitte Seite manuell neu laden.');
+  }
+
+  function uploadFirmware() {
+    const input = document.getElementById('fw-file');
+    const file = input?.files?.[0];
+    if (!file) { toast('Bitte zuerst die Update-Datei (…-update.bin) auswählen.'); return; }
+    if (/komplett/i.test(file.name)) {
+      toast('Das ist die Datei für die Erstinstallation. Bitte die Datei „…-update.bin“ wählen.');
+      return;
+    }
+    if (!confirm(`Firmware „${file.name}“ installieren? Das Gerät startet danach neu.`)) return;
+
+    const box = document.getElementById('fw-progress');
+    const fill = document.getElementById('fw-progress-fill');
+    const text = document.getElementById('fw-progress-text');
+    const btn = document.getElementById('fw-btn');
+    box.classList.remove('hidden');
+    btn.disabled = true;
+    const setProgress = (pct, msg) => { fill.style.width = `${pct}%`; text.textContent = msg; };
+    setProgress(0, 'Übertrage Update…');
+
+    const form = new FormData();
+    form.append('firmware', file, file.name);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/update');
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        setProgress(pct, pct < 100 ? `Übertrage Update… ${pct} %` : 'Prüfe und installiere…');
+      }
+    };
+    xhr.onload = () => {
+      let d = {};
+      try { d = JSON.parse(xhr.responseText); } catch (_) { /* leer */ }
+      if (xhr.status === 200 && d.ok) {
+        setProgress(100, 'Update installiert – Gerät startet neu, die Seite lädt gleich automatisch neu…');
+        waitForDeviceAndReload();
+      } else {
+        setProgress(0, `Update fehlgeschlagen: ${d.error || 'Unbekannter Fehler'} (die bisherige Firmware läuft weiter)`);
+        btn.disabled = false;
+      }
+    };
+    xhr.onerror = () => {
+      setProgress(0, 'Verbindung unterbrochen – Update fehlgeschlagen (die bisherige Firmware läuft weiter).');
+      btn.disabled = false;
+    };
+    xhr.send(form);
   }
 
   async function remountSd() {
@@ -2412,6 +2465,7 @@ const App = (() => {
     saveSensorGroups,
     togglePairCurve,
     restartDevice,
+    uploadFirmware,
     clearMainSelection,
     savePair,
     deletePair,

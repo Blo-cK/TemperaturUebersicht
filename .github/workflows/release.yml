@@ -1,0 +1,108 @@
+# Baut die Firmware bei jedem Push (Kontrolle, ob alles kompiliert).
+# Bei einem Versions-Tag (z. B. "git tag v1.2.0 && git push --tags") zusätzlich:
+#   - GitHub-Release mit  tempuebersicht-<version>-komplett.bin  (Erstinstallation, Offset 0x0)
+#                   und   tempuebersicht-<version>-update.bin    (Update über die Weboberfläche)
+#   - Web-Installer auf GitHub Pages aktualisieren
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: PlatformIO + esptool installieren
+        # click < 8.2: esptool 5.0.0 (vom pioarduino-Paket) ist mit click >= 8.2 inkompatibel
+        run: pip install platformio "esptool==5.0.0" "click<8.2"
+
+      - name: Version bestimmen
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME}"; else V="$(git describe --tags --always)"; fi
+          echo "FW_VERSION=$V" >> "$GITHUB_ENV"
+          echo "Version: $V"
+
+      - name: Firmware bauen
+        run: pio run -e esp32-poe-iso
+
+      - name: Installationsdateien erzeugen
+        run: |
+          B=.pio/build/esp32-poe-iso
+          mkdir -p dist site
+          esptool --chip esp32 merge-bin -o "dist/tempuebersicht-${FW_VERSION}-komplett.bin" \
+            --flash-mode dio --flash-freq 40m --flash-size 4MB \
+            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 $B/firmware.bin
+          cp $B/firmware.bin "dist/tempuebersicht-${FW_VERSION}-update.bin"
+          cp installer/index.html site/
+          cp "dist/tempuebersicht-${FW_VERSION}-komplett.bin" site/firmware.bin
+          cat > site/manifest.json <<EOF
+          {
+            "name": "TempÜbersicht",
+            "version": "${FW_VERSION}",
+            "new_install_prompt_erase": true,
+            "builds": [
+              { "chipFamily": "ESP32", "parts": [ { "path": "firmware.bin", "offset": 0 } ] }
+            ]
+          }
+          EOF
+          ls -la dist site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ env.FW_VERSION }}
+          path: dist/
+
+      - name: GitHub-Release erstellen
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            **Neu installieren (Board leer oder per USB):** https://blo-ck.github.io/TemperaturUebersicht/ öffnen (Chrome/Edge) und auf „Jetzt installieren“ klicken.
+
+            **Update eines laufenden Geräts:** `tempuebersicht-${{ env.FW_VERSION }}-update.bin` herunterladen und in der Weboberfläche unter *Einstellungen → Firmware-Update* hochladen. Messdaten und Einstellungen bleiben erhalten.
+
+            Die Datei `…-komplett.bin` ist nur für die USB-Erstinstallation (Offset 0x0), nicht für das Web-Update.
+
+      - uses: actions/upload-pages-artifact@v3
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          path: site
+
+  pages:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

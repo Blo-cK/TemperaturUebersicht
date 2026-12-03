@@ -21,11 +21,15 @@ private:
   void handlePostStorage();
   void handlePostNetwork();
   void handlePostSystem();
+  void handleUpdateUpload();
+  void handleUpdateDone();
 
   bool serveStaticFile(const String& path);
 
   WebServer _server{80};
   uint32_t _restartAtMs = 0; // geplanter Neustart (nach gesendeter Antwort)
+  String _updateError;       // Fehler beim laufenden Firmware-Update (leer = ok)
+  bool _updateFirstChunk = false;
 };
 
 extern WebApi webApi;

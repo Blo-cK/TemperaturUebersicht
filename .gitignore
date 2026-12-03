@@ -17,3 +17,6 @@ __pycache__/
 Thumbs.db
 *.swp
 *~
+
+# Automatisch erzeugt (tools/embed_web.py)
+include/web_assets.h

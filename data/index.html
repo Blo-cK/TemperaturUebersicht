@@ -424,6 +424,25 @@
         </div>
       </div>
 
+      <!-- Firmware-Update -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <div>
+            <h3 class="card-title">Firmware-Update</h3>
+            <p class="card-subtitle">Installierte Version: <strong id="fw-version">…</strong> · Neue Versionen gibt es auf der Projektseite unter „Releases“.</p>
+          </div>
+        </div>
+        <div class="inline-form">
+          <input type="file" id="fw-file" accept=".bin" class="input" />
+          <button class="btn btn-primary" id="fw-btn" onclick="App.uploadFirmware()">Update installieren</button>
+        </div>
+        <p class="muted text-sm mt-2">Datei mit der Endung <code>-update.bin</code> wählen. Messwerte werden vorher auf die SD-Karte gesichert, Einstellungen und Messdaten bleiben erhalten. Das Gerät startet danach automatisch neu.</p>
+        <div id="fw-progress" class="hidden mt-2">
+          <div class="meter-track"><div class="meter-fill" id="fw-progress-fill" style="width:0%"></div></div>
+          <div class="text-sm mt-2" id="fw-progress-text"></div>
+        </div>
+      </div>
+
       <!-- 5. Netzwerk (LAN/PoE) & Systemzeit -->
       <div class="card">
         <div class="flex-between mb-3">

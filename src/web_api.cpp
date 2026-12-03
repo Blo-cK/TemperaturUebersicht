@@ -6,6 +6,12 @@
 
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include <Update.h>
+#include "web_assets.h"
+
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
 #include <math.h>
 #include <time.h>
 #include <vector>
@@ -90,23 +96,17 @@ void WebApi::loop() {
   }
 }
 
+// Web-Oberfläche ist gzip-komprimiert in die Firmware eingebettet (tools/embed_web.py)
 bool WebApi::serveStaticFile(const String& reqPath) {
   String path = reqPath;
   if (path == "/" || path.isEmpty()) path = "/index.html";
 
-  String contentType = "text/plain";
-  if (path.endsWith(".html")) contentType = "text/html; charset=utf-8";
-  else if (path.endsWith(".css")) contentType = "text/css; charset=utf-8";
-  else if (path.endsWith(".js")) contentType = "application/javascript; charset=utf-8";
-  else if (path.endsWith(".svg")) contentType = "image/svg+xml";
-  else if (path.endsWith(".json")) contentType = "application/json";
-
-  if (LittleFS.exists(path)) {
-    File f = LittleFS.open(path, FILE_READ);
-    if (f) {
+  for (size_t i = 0; i < WEB_ASSET_COUNT; i++) {
+    const WebAsset& a = WEB_ASSETS[i];
+    if (path == a.path) {
       _server.sendHeader("Cache-Control", "no-cache");
-      _server.streamFile(f, contentType);
-      f.close();
+      _server.sendHeader("Content-Encoding", "gzip");
+      _server.send_P(200, a.contentType, (const char*)a.data, a.size);
       return true;
     }
   }
@@ -125,6 +125,9 @@ void WebApi::setupRoutes() {
   _server.on("/api/storage", HTTP_POST, [this]() { handlePostStorage(); });
   _server.on("/api/network", HTTP_POST, [this]() { handlePostNetwork(); });
   _server.on("/api/system", HTTP_POST, [this]() { handlePostSystem(); });
+  _server.on("/api/update", HTTP_POST,
+             [this]() { handleUpdateDone(); },
+             [this]() { handleUpdateUpload(); });
 
   _server.onNotFound([this]() {
     if (!serveStaticFile(_server.uri())) {
@@ -154,6 +157,7 @@ void WebApi::handleState() {
     sensorManager.getSensorCount()
   );
   root["uptimeSec"] = millis() / 1000UL;
+  root["firmware"] = FW_VERSION;
 
   String out;
   serializeJson(doc, out);
@@ -663,6 +667,60 @@ void WebApi::handlePostSystem() {
     return;
   }
   _server.send(400, "application/json", "{\"ok\":false,\"error\":\"Unbekannte Aktion\"}");
+}
+
+// Firmware-Update über die Web-Oberfläche (Datei "...-update.bin")
+void WebApi::handleUpdateUpload() {
+  HTTPUpload& up = _server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    _updateError = "";
+    _updateFirstChunk = true;
+    Serial.printf("[OTA] Update gestartet: %s\n", up.filename.c_str());
+    timeSeriesStore.flushToSd();  // ungesicherte Messwerte vorher sichern
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
+      _updateError = String("Update konnte nicht gestartet werden: ") + Update.errorString();
+    }
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (!_updateError.isEmpty()) return;
+    if (_updateFirstChunk) {
+      _updateFirstChunk = false;
+      // Firmware-Abbilder beginnen mit 0xE9. Die "komplett"-Datei (für die Erstinstallation)
+      // beginnt mit 0xFF-Füllbytes und darf hier nicht verwendet werden.
+      if (up.currentSize == 0 || up.buf[0] != 0xE9) {
+        _updateError = "Das ist keine gültige Update-Datei. Bitte die Datei verwenden, "
+                       "deren Name auf \"-update.bin\" endet (nicht \"-komplett.bin\").";
+        Update.abort();
+        return;
+      }
+    }
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+      _updateError = String("Schreibfehler: ") + Update.errorString();
+      Update.abort();
+    }
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!_updateError.isEmpty()) return;
+    if (!Update.end(true)) {
+      _updateError = String("Update unvollständig oder beschädigt: ") + Update.errorString();
+    } else {
+      Serial.printf("[OTA] Update erfolgreich (%u Byte)\n", (unsigned)up.totalSize);
+    }
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    _updateError = "Upload abgebrochen.";
+  }
+}
+
+void WebApi::handleUpdateDone() {
+  if (!_updateError.isEmpty() || !Update.isFinished()) {
+    String msg = _updateError.isEmpty() ? String("Keine Datei empfangen.") : _updateError;
+    Serial.printf("[OTA] Fehler: %s\n", msg.c_str());
+    _server.send(400, "application/json; charset=utf-8",
+                 String("{\"ok\":false,\"error\":\"") + jsonEscape(msg) + "\"}");
+    return;
+  }
+  timeSeriesStore.flushToSd();
+  _server.send(200, "application/json", "{\"ok\":true}");
+  _restartAtMs = millis() + 800;  // Antwort zustellen, dann mit neuer Firmware starten
 }
 
 void WebApi::handlePostNetwork() {

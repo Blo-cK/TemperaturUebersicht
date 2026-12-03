@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TempÜbersicht – Installation</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0b1120; color: #e2e8f0; line-height: 1.55;
+    }
+    main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1 { font-size: 1.7rem; margin: 0 0 0.25rem; }
+    h2 { font-size: 1.15rem; margin: 2rem 0 0.6rem; }
+    .muted { color: #94a3b8; }
+    .card {
+      background: #111a2e; border: 1px solid #1e293b; border-radius: 0.8rem;
+      padding: 1.1rem 1.25rem; margin: 1rem 0;
+    }
+    .install { text-align: center; padding: 1.6rem 1.25rem; }
+    .install button {
+      font-size: 1.15rem; font-weight: 700; padding: 0.85rem 2rem; border: 0; border-radius: 0.6rem;
+      background: #3b82f6; color: #fff; cursor: pointer;
+    }
+    .install button:hover { background: #2563eb; }
+    .warn { background: #3b2a0b; border-color: #a16207; }
+    ol { padding-left: 1.3rem; }
+    li { margin: 0.45rem 0; }
+    code, .btnname {
+      background: #1e293b; border-radius: 0.3rem; padding: 0.05rem 0.35rem; font-size: 0.92em;
+    }
+    .btnname { font-weight: 700; white-space: nowrap; }
+    a { color: #60a5fa; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>🌡️ TempÜbersicht installieren</h1>
+  <p class="muted">Temperatur-Datenlogger für das Olimex ESP32-POE-ISO · Version <strong id="version">…</strong></p>
+
+  <div class="card warn" id="browser-hint" hidden>
+    <strong>Bitte Google Chrome oder Microsoft Edge am PC/Laptop verwenden.</strong><br />
+    Dieser Browser kann keine Geräte über USB beschreiben (z. B. Safari, ältere Firefox-Versionen, Handys).
+  </div>
+
+  <h2>1. Vorbereitung</h2>
+  <ol>
+    <li>Das Board mit einem <strong>USB-Datenkabel</strong> an den Computer anschließen
+        (manche Ladekabel übertragen keine Daten – dann wird das Board nicht gefunden).</li>
+    <li>Das LAN-/PoE-Kabel darf dabei eingesteckt bleiben.</li>
+    <li>Diese Seite in <strong>Chrome</strong> oder <strong>Edge</strong> geöffnet lassen.</li>
+  </ol>
+
+  <h2>2. Installieren</h2>
+  <div class="card install">
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">⚡ Jetzt installieren</button>
+      <span slot="unsupported">
+        Dieser Browser wird nicht unterstützt. Bitte die Seite in <strong>Google Chrome</strong>
+        oder <strong>Microsoft Edge</strong> am PC/Laptop öffnen.
+      </span>
+      <span slot="not-allowed">Die Seite muss über https:// geöffnet werden.</span>
+    </esp-web-install-button>
+  </div>
+
+  <p>Nach dem Klick erscheinen nacheinander diese Fenster (das Installationsfenster ist auf Englisch):</p>
+  <ol>
+    <li><strong>Browser-Fenster „…möchte eine Verbindung zu einem seriellen Port herstellen“:</strong>
+        den Eintrag mit <span class="btnname">USB Serial</span> oder <span class="btnname">CH340</span>
+        auswählen und auf <span class="btnname">Verbinden</span> klicken.<br />
+        <span class="muted">Kein Eintrag zu sehen? Siehe „Probleme“ unten.</span></li>
+    <li><span class="btnname">Install TempÜbersicht</span> anklicken.</li>
+    <li>Die Frage <span class="btnname">Erase device</span> (Gerät löschen):
+        <ul>
+          <li><strong>Neues Board:</strong> Haken setzen.</li>
+          <li><strong>Board läuft schon mit TempÜbersicht:</strong> Haken weglassen – dann bleiben
+              Netzwerk-Einstellungen erhalten. Sensoren, Gruppen und Messdaten liegen ohnehin auf der SD-Karte.</li>
+        </ul>
+        Danach <span class="btnname">Next</span> und <span class="btnname">Install</span> klicken.</li>
+    <li>Warten, bis <span class="btnname">Installation complete!</span> erscheint (ca. 1–2 Minuten),
+        dann <span class="btnname">Next</span> bzw. <span class="btnname">Close</span>.</li>
+  </ol>
+
+  <h2>3. Weboberfläche öffnen</h2>
+  <div class="card">
+    <p style="margin-top:0">Das Board startet automatisch neu. Nach etwa 15 Sekunden ist die Oberfläche im
+       Heimnetz erreichbar unter:</p>
+    <p style="font-size:1.25rem; text-align:center"><a href="http://tempuebersicht.local/">http://tempuebersicht.local/</a></p>
+    <p style="margin-bottom:0" class="muted">Klappt die Adresse nicht (z. B. auf Android-Handys), im Router nachsehen –
+       bei einer FRITZ!Box unter <em>Heimnetz → Netzwerk</em> erscheint das Gerät als
+       <code>tempuebersicht</code> mit seiner IP-Adresse (z. B. <code>http://192.168.178.50/</code>).</p>
+  </div>
+
+  <h2>Probleme?</h2>
+  <ul>
+    <li><strong>Im Auswahlfenster erscheint kein Gerät:</strong> anderes USB-Kabel probieren (Datenkabel!).
+        Unter Windows ggf. den <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">CH340-Treiber</a>
+        installieren und den Browser neu starten.</li>
+    <li><strong>Installation bricht ab:</strong> Board kurz abstecken, wieder anstecken und erneut versuchen.</li>
+    <li><strong>Später updaten:</strong> geht ohne USB direkt in der Weboberfläche unter
+        <em>Einstellungen → Firmware-Update</em> mit der Datei „…-update.bin“ von der
+        <a href="https://github.com/Blo-cK/TemperaturUebersicht/releases" target="_blank" rel="noopener">Release-Seite</a>.</li>
+  </ul>
+  <p class="muted">Ausführliche Anleitung (Einkaufsliste, Verkabelung, erste Schritte):
+     <a href="https://github.com/Blo-cK/TemperaturUebersicht#readme" target="_blank" rel="noopener">Anleitung auf GitHub</a></p>
+</main>
+<script>
+  fetch('manifest.json').then(r => r.json()).then(m => {
+    document.getElementById('version').textContent = m.version;
+  }).catch(() => { document.getElementById('version').textContent = '–'; });
+  if (!('serial' in navigator)) document.getElementById('browser-hint').hidden = false;
+</script>
+</body>
+</html>
