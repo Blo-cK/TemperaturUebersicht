@@ -77,6 +77,11 @@ private:
   void rebuildAggregatesFromRaw(uint32_t nowUnix);
   bool _aggregatesRebuilt = false;
 
+  // Nach einem Neustart: unplausible Ausreißer (z. B. 85 °C Power-On-Wert, Störungen beim
+  // Anstecken von Sensoren) in den Rohdaten löschen und betroffene Mittelwerte neu berechnen
+  void repairStoredSpikes(uint32_t nowUnix);
+  uint32_t _spikeCheckedUntil = 0;  // bis hierhin wurden die Rohdaten bereits geprüft
+
   void loadSettings();
   bool saveSettings() const;
   void ensureDirectories();

@@ -58,6 +58,10 @@ struct SensorInfo {
   uint8_t recentCount = 0;
   float delta15sC = 0.0f;     // Änderung über ~15s (zum schnellen Identifizieren per Finger)
   float trendPerHourC = 0.0f; // Geschätzter Trend in °C/Std.
+
+  // Plausibilitätsfilter: ein Sprung wird erst übernommen, wenn der nächste Messwert ihn bestätigt
+  float pendingTempC = NAN;
+  uint8_t pendingCount = 0;
 };
 
 class SensorManager {
@@ -105,6 +109,7 @@ public:
 
 private:
   int findOrCreateSensorSlot(const uint8_t rom[8]);
+  static bool isPlausibleReading(SensorInfo& s, float tempC, uint32_t nowMs);
   static String romToHex(const uint8_t rom[8]);
   static bool hexToRom(const String& hex, uint8_t outRom[8]);
   static const char* defaultPaletteColor(size_t index);

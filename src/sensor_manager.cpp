@@ -114,6 +114,32 @@ int SensorManager::findOrCreateSensorSlot(const uint8_t rom[8]) {
   return -1;
 }
 
+// Filtert Ausreißer, wie sie beim An- und Abstecken von Sensoren oder direkt nach dem
+// Einschalten auftreten (z. B. 85,00 °C Power-On-Wert, kurze Störungen am Bus):
+//  - Weicht ein Wert um mehr als SPIKE_MAX_STEP_C vom letzten gültigen ab, wird er erst
+//    übernommen, wenn der nächste Messwert ihn bestätigt (echte, schnelle Änderung).
+//  - Ohne aktuellen gültigen Wert (Neustart, Sensor neu angesteckt) müssen zwei
+//    aufeinanderfolgende Messwerte übereinstimmen.
+// Erwartet gehaltenen Mutex.
+bool SensorManager::isPlausibleReading(SensorInfo& s, float tempC, uint32_t nowMs) {
+  constexpr float SPIKE_MAX_STEP_C = 5.0f;  // max. Änderung zwischen zwei Messungen (~2,5 s)
+  constexpr float CONFIRM_TOL_C = 2.0f;     // Toleranz für die Bestätigung durch den nächsten Wert
+  constexpr uint8_t MAX_PENDING = 4;        // danach Wert trotzdem übernehmen (sehr schnelle Änderung)
+
+  const bool hasBase = s.online && !isnan(s.currentTempC) && (nowMs - s.lastSeenMs) <= 15000UL;
+  bool ok = (hasBase && fabsf(tempC - s.currentTempC) <= SPIKE_MAX_STEP_C) ||
+            (!isnan(s.pendingTempC) && fabsf(tempC - s.pendingTempC) <= CONFIRM_TOL_C) ||
+            (s.pendingCount >= MAX_PENDING);
+  if (ok) {
+    s.pendingTempC = NAN;
+    s.pendingCount = 0;
+  } else {
+    s.pendingTempC = tempC;
+    s.pendingCount++;
+  }
+  return ok;
+}
+
 void SensorManager::pollSensors() {
   if (!s_owInitialized) return;
 
@@ -140,8 +166,8 @@ void SensorManager::pollSensors() {
 
     if (drv.readScratchpad(id, scrpd) == OneWireNg::EC_SUCCESS) {
       float t = (float)scrpd->getTemp2() / 16.0f;
-      // 85.00 °C beim allerersten Einschalten überspringen, falls Reset-Wert (TH/TL Default)
-      if (t > -55.0f && t < 126.0f) {
+      // Messbereich des DS18B20: −55 … +125 °C
+      if (t >= -55.0f && t <= 125.0f) {
         found[foundCount].tempC = t;
         found[foundCount].valid = true;
       }
@@ -168,9 +194,11 @@ void SensorManager::pollSensors() {
     seenSlot[slot] = true;
     if (found[k].valid) {
       float calibrated = found[k].tempC + s.offsetC;
-      // Beim allerersten Lesen 85.0 °C ignorieren, falls direkt nach Power-On
-      if (s.recentCount == 0 && fabsf(found[k].tempC - 85.0f) < 0.001f) {
-        // Warte auf nächsten Zyklus
+      const bool hadValue = s.online;
+      if (!isPlausibleReading(s, calibrated, nowMs)) {
+        // Erster Wert nach Start/Anstecken wartet nur auf Bestätigung – kein Ausreißer
+        if (hadValue) Serial.printf("[1-Wire] Slot #%u: unplausiblen Messwert %.2f °C verworfen\n",
+                      (unsigned)slot, calibrated);
       } else {
         s.online = true;
         s.currentTempC = calibrated;

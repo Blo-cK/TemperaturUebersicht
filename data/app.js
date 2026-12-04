@@ -40,6 +40,7 @@ const App = (() => {
     // Einstellungs-Seite Signatur (verhindert Überschreiben beim Tippen!)
     settingsStructSig: '',
     dirtySensorSlots: new Set(), // Sensor-Karten mit ungespeicherten Änderungen
+    sensorEditSeq: {},           // Änderungszähler je Sensor-Slot (für Auto-Speichern)
     storageFormLoaded: false,
     netFormLoaded: false
   };
@@ -116,6 +117,13 @@ const App = (() => {
   // Gruppen-Tag in Gruppenfarbe (Übersicht-Kacheln & Auswertungstabelle)
   function groupTagHtml(g) {
     return `<span class="tag-badge tag-grp" style="--chip-color:${escHtml(g.color)}"><span class="chip-dot"></span>${escHtml(g.name)}</span>`;
+  }
+
+  // Verzögerter Aufruf je Schlüssel (für Auto-Speichern beim Tippen)
+  const debounceTimers = {};
+  function debounce(key, fn, ms) {
+    clearTimeout(debounceTimers[key]);
+    debounceTimers[key] = setTimeout(() => { delete debounceTimers[key]; fn(); }, ms);
   }
 
   function toast(msg) {
@@ -1762,6 +1770,28 @@ const App = (() => {
   }
 
   function renderSettingsStructure() {
+    // Fokus & Cursor merken: das Neuzeichnen darf das Tippen nicht unterbrechen
+    const act = document.activeElement;
+    const focus = act && act.id ? {
+      id: act.id,
+      value: act.type === 'text' ? act.value : null,
+      start: act.selectionStart ?? null,
+      end: act.selectionEnd ?? null
+    } : null;
+    renderSettingsStructureInner();
+    if (focus) {
+      const el = document.getElementById(focus.id);
+      if (el && el !== document.activeElement) {
+        if (focus.value !== null && el.type === 'text') el.value = focus.value;
+        el.focus();
+        if (focus.start !== null && typeof el.setSelectionRange === 'function') {
+          try { el.setSelectionRange(focus.start, focus.end); } catch (_) { /* z. B. type=number */ }
+        }
+      }
+    }
+  }
+
+  function renderSettingsStructureInner() {
     // Gruppenliste
     const grpList = document.getElementById('settings-groups-list');
     if (grpList) {
@@ -1774,8 +1804,8 @@ const App = (() => {
               <input type="color" id="edit-gcol-${g.id}" value="${escHtml(g.color)}" class="color-picker"
                      title="Gruppenfarbe – wird sofort gespeichert" onchange="App.saveGroup(${g.id})" />
               <input type="text" id="edit-gname-${g.id}" value="${escHtml(g.name)}" class="input" maxlength="64"
-                     title="Name – wird beim Verlassen des Feldes oder mit Enter gespeichert"
-                     onchange="App.saveGroup(${g.id})" onkeydown="if (event.key === 'Enter') this.blur()" />
+                     title="Name – wird automatisch gespeichert"
+                     oninput="App.saveGroupLive(${g.id})" onchange="App.saveGroup(${g.id})" onkeydown="if (event.key === 'Enter') this.blur()" />
             </div>
             <div class="btn-row">
               <button class="btn btn-danger btn-sm" onclick="App.deleteGroup(${g.id})">Löschen</button>
@@ -1813,7 +1843,7 @@ const App = (() => {
               <input type="color" id="edit-pcol-${pr.id}" value="${escHtml(pr.color)}" class="color-picker"
                      title="Kurvenfarbe – wird sofort gespeichert" onchange="App.savePair(${pr.id})" />
               <input type="text" id="edit-pname-${pr.id}" value="${escHtml(pr.name)}" class="input" maxlength="64"
-                     onchange="App.savePair(${pr.id})" onkeydown="if (event.key === 'Enter') this.blur()" />
+                     title="Name – wird automatisch gespeichert" oninput="App.savePairLive(${pr.id})" onchange="App.savePair(${pr.id})" onkeydown="if (event.key === 'Enter') this.blur()" />
               <select id="edit-pa-${pr.id}" class="input" onchange="App.savePair(${pr.id})">${operandOpts(`${pr.kindA || 's'}:${pr.slotA}`)}</select>
               <span class="pair-minus">−</span>
               <select id="edit-pb-${pr.id}" class="input" onchange="App.savePair(${pr.id})">${operandOpts(`${pr.kindB || 's'}:${pr.slotB}`)}</select>
@@ -1832,12 +1862,22 @@ const App = (() => {
       const pending = snapshotDirtySensorCards(senList);
       if (!senList.dataset.dirtyTracking) {
         senList.dataset.dirtyTracking = '1';
-        const markDirty = e => {
+        // Jede Änderung in einer Sensor-Karte wird automatisch gespeichert:
+        // der Name kurz nach dem Tippen, alles andere sofort bei Änderung.
+        const autoSave = e => {
           const card = e.target.closest('.sensor-cfg-card');
-          if (card) state.dirtySensorSlots.add(Number(card.id.replace('scfg-card-', '')));
+          if (!card) return;
+          const slot = Number(card.id.replace('scfg-card-', ''));
+          state.dirtySensorSlots.add(slot);
+          state.sensorEditSeq[slot] = (state.sensorEditSeq[slot] || 0) + 1;
+          if (e.type === 'input' && e.target.type === 'text') {
+            debounce(`sensor-${slot}`, () => saveSensor(slot, true), 400);
+          } else if (e.type === 'change') {
+            debounce(`sensor-${slot}`, () => saveSensor(slot, false), 0);
+          }
         };
-        senList.addEventListener('input', markDirty);
-        senList.addEventListener('change', markDirty);
+        senList.addEventListener('input', autoSave);
+        senList.addEventListener('change', autoSave);
       }
       if (state.sensors.length === 0) {
         senList.innerHTML = `<div class="muted text-sm">Noch keine Sensoren erkannt.</div>`;
@@ -1847,7 +1887,7 @@ const App = (() => {
             const active = (s.groupIds || []).includes(g.id);
             return `<label class="chip chip-tag ${active ? 'on' : ''}" style="--chip-color:${escHtml(g.color)}">
               <input type="checkbox" class="scfg-grp-${s.slot}" value="${g.id}" ${active ? 'checked' : ''}
-                     onchange="this.parentElement.classList.toggle('on', this.checked); App.saveSensorGroups(${s.slot})" style="display:none" />
+                     onchange="this.parentElement.classList.toggle('on', this.checked)" style="display:none" />
               <span class="chip-dot"></span>
               <span>${escHtml(g.name)}</span>
             </label>`;
@@ -1866,7 +1906,7 @@ const App = (() => {
                   <span>Ausblenden</span>
                 </label>
                 ${!s.online ? `<button class="btn btn-danger btn-sm" onclick="App.deleteSensor(${s.slot})">Entfernen</button>` : ''}
-                <button class="btn btn-primary btn-sm" onclick="App.saveSensor(${s.slot})">Speichern</button>
+                <span id="scfg-status-${s.slot}" class="muted text-sm" title="Änderungen werden automatisch gespeichert">Automatisch gespeichert</span>
               </div>
             </div>
 
@@ -1899,7 +1939,7 @@ const App = (() => {
             </div>
 
             <div class="filter-row mt-2">
-              <span class="filter-label" title="Änderungen an den Gruppen werden sofort gespeichert">Gruppen:</span>
+              <span class="filter-label">Gruppen:</span>
               ${grpChips || '<span class="muted text-sm">Erst oben eine Gruppe anlegen, um Tags zuzuweisen.</span>'}
             </div>
           </div>`;
@@ -1940,7 +1980,12 @@ const App = (() => {
     }
   }
 
-  async function saveGroup(existingId) {
+  // Gruppen-/Paarnamen beim Tippen automatisch übernehmen
+  function saveGroupLive(id) { debounce(`group-${id}`, () => saveGroup(id, true), 400); }
+  function savePairLive(id) { debounce(`pair-${id}`, () => savePair(id, true), 400); }
+
+  async function saveGroup(existingId, live = false) {
+    if (!live) clearTimeout(debounceTimers[`group-${existingId}`]);
     const nameEl = existingId === 0
       ? document.getElementById('new-grp-name')
       : document.getElementById(`edit-gname-${existingId}`);
@@ -1950,6 +1995,7 @@ const App = (() => {
 
     const name = (nameEl?.value || '').trim();
     if (!name) {
+      if (live) return;
       toast('Bitte einen Gruppennamen eingeben.');
       // Leeren Namen bei bestehender Gruppe nicht stehen lassen
       const g = state.groups.find(x => x.id === existingId);
@@ -1969,14 +2015,16 @@ const App = (() => {
     if (r.ok) {
       if (existingId === 0 && nameEl) nameEl.value = '';
       state.settingsStructSig = '';
-      toast(`Gruppe „${name}“ gespeichert.`);
+      if (!live) toast(`Gruppe „${name}“ gespeichert.`);
       await fetchState();
+      redrawMainChart();
     } else {
       toast('Fehler beim Speichern der Gruppe.');
     }
   }
 
-  async function savePair(existingId) {
+  async function savePair(existingId, live = false) {
+    if (!live) clearTimeout(debounceTimers[`pair-${existingId}`]);
     const get = (newId, editId) => document.getElementById(existingId === 0 ? newId : `${editId}-${existingId}`);
     const nameEl = get('new-pair-name', 'edit-pname');
     const colEl = get('new-pair-color', 'edit-pcol');
@@ -1997,6 +2045,7 @@ const App = (() => {
     };
 
     if (!name) {
+      if (live) return;
       toast('Bitte einen Namen für das ΔT-Paar eingeben.');
       if (old && nameEl) nameEl.value = old.name;
       return;
@@ -2022,7 +2071,7 @@ const App = (() => {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       if (existingId === 0 && nameEl) nameEl.value = '';
       state.settingsStructSig = '';
-      toast(`ΔT-Paar „${name}“ gespeichert.`);
+      if (!live) toast(`ΔT-Paar „${name}“ gespeichert.`);
       await fetchState();
       redrawMainChart();
     } catch (_) {
@@ -2060,27 +2109,43 @@ const App = (() => {
     }
   }
 
-  // Nur die Gruppenzuordnung eines Sensors sofort speichern. Alle übrigen Felder werden mit
-  // den zuletzt gespeicherten Werten gesendet, damit ungespeicherte Eingaben in der Karte
-  // (Name, Grenzwerte, …) nicht nebenbei übernommen werden.
-  async function saveSensorGroups(slot) {
+  // Alle Felder einer Sensor-Karte speichern (wird automatisch bei jeder Änderung aufgerufen).
+  // live = true: Aufruf während des Tippens – leeren Namen noch nicht übernehmen.
+  async function saveSensor(slot, live = false) {
     const s = state.sensors.find(x => x.slot === slot);
     if (!s) return;
-    const groupIds = Array.from(document.querySelectorAll(`.scfg-grp-${slot}:checked`))
-      .map(el => Number(el.value));
+    const card = document.getElementById(`scfg-card-${slot}`);
+    if (!card) return;
+    const statusEl = () => document.getElementById(`scfg-status-${slot}`);
+    const num = (id, fallback) => {
+      const v = parseFloat(document.getElementById(id)?.value);
+      return Number.isFinite(v) ? v : Number(fallback);
+    };
+
+    const nameEl = document.getElementById(`scfg-name-${slot}`);
+    let name = (nameEl?.value || '').trim();
+    if (!name) {
+      if (live) return;               // Benutzer tippt noch
+      name = s.name;                  // leeren Namen nicht speichern
+      if (nameEl) nameEl.value = s.name;
+    }
+
     const payload = {
       action: 'save',
       slot,
-      name: s.name,
-      color: s.color,
-      hasMinWarn: s.hasMinWarn,
-      minWarnC: Number(s.minWarnC),
-      hasMaxWarn: s.hasMaxWarn,
-      maxWarnC: Number(s.maxWarnC),
-      offsetC: Number(s.offsetC),
-      hidden: s.hidden,
-      groupIds
+      name,
+      color: document.getElementById(`scfg-col-${slot}`)?.value || s.color,
+      hasMinWarn: document.getElementById(`scfg-min-on-${slot}`)?.checked || false,
+      minWarnC: num(`scfg-min-v-${slot}`, s.minWarnC),
+      hasMaxWarn: document.getElementById(`scfg-max-on-${slot}`)?.checked || false,
+      maxWarnC: num(`scfg-max-v-${slot}`, s.maxWarnC),
+      offsetC: num(`scfg-off-${slot}`, s.offsetC),
+      hidden: document.getElementById(`scfg-hide-${slot}`)?.checked || false,
+      groupIds: Array.from(card.querySelectorAll(`.scfg-grp-${slot}:checked`)).map(el => Number(el.value))
     };
+
+    const seq = state.sensorEditSeq[slot] || 0;
+    if (statusEl()) statusEl().textContent = 'Speichert…';
     try {
       const r = await fetch('/api/sensor', {
         method: 'POST',
@@ -2088,44 +2153,13 @@ const App = (() => {
         body: JSON.stringify(payload)
       });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      toast(`Gruppen für „${s.name}“ gespeichert.`);
+      // Nur als gespeichert markieren, wenn seitdem nicht weiter getippt wurde
+      if ((state.sensorEditSeq[slot] || 0) === seq) state.dirtySensorSlots.delete(slot);
       await fetchState();
       redrawMainChart();
+      if (statusEl()) statusEl().textContent = '✓ Gespeichert';
     } catch (_) {
-      toast('Fehler beim Speichern der Gruppenzuordnung.');
-    }
-  }
-
-  async function saveSensor(slot) {
-    const groupIds = Array.from(document.querySelectorAll(`.scfg-grp-${slot}:checked`))
-      .map(el => Number(el.value));
-
-    const payload = {
-      action: 'save',
-      slot,
-      name: document.getElementById(`scfg-name-${slot}`)?.value || `Sensor ${slot + 1}`,
-      color: document.getElementById(`scfg-col-${slot}`)?.value || '#3b82f6',
-      hasMinWarn: document.getElementById(`scfg-min-on-${slot}`)?.checked || false,
-      minWarnC: parseFloat(document.getElementById(`scfg-min-v-${slot}`)?.value || '5'),
-      hasMaxWarn: document.getElementById(`scfg-max-on-${slot}`)?.checked || false,
-      maxWarnC: parseFloat(document.getElementById(`scfg-max-v-${slot}`)?.value || '70'),
-      offsetC: parseFloat(document.getElementById(`scfg-off-${slot}`)?.value || '0'),
-      hidden: document.getElementById(`scfg-hide-${slot}`)?.checked || false,
-      groupIds
-    };
-
-    const r = await fetch('/api/sensor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (r.ok) {
-      state.dirtySensorSlots.delete(slot);
-      state.settingsStructSig = '';
-      toast(`Sensor „${payload.name}“ gespeichert.`);
-      await fetchState();
-      redrawMainChart();
-    } else {
+      if (statusEl()) statusEl().textContent = '⚠ Nicht gespeichert';
       toast('Fehler beim Speichern des Sensors.');
     }
   }
@@ -2461,8 +2495,9 @@ const App = (() => {
     triggerExport,
     exportCanvasPng,
     saveGroup,
+    saveGroupLive,
+    savePairLive,
     deleteGroup,
-    saveSensorGroups,
     togglePairCurve,
     restartDevice,
     uploadFirmware,

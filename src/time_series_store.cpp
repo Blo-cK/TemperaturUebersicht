@@ -90,6 +90,7 @@ void TimeSeriesStore::loadSettings() {
     _settings.flushIntervalSec = doc["flushIntervalSec"] | DEFAULT_SD_FLUSH_INTERVAL_SEC;
     _settings.rawRetentionDays = doc["rawRetentionDays"] | DEFAULT_RAW_RETENTION_DAYS;
     _settings.min1RetentionDays = doc["min1RetentionDays"] | DEFAULT_MIN1_RETENTION_DAYS;
+    _spikeCheckedUntil = doc["spikeCheckedUntil"] | 0UL;
   }
 
   if (_settings.saveIntervalSec < 2) _settings.saveIntervalSec = 2;
@@ -102,6 +103,7 @@ bool TimeSeriesStore::saveSettings() const {
   doc["flushIntervalSec"] = _settings.flushIntervalSec;
   doc["rawRetentionDays"] = _settings.rawRetentionDays;
   doc["min1RetentionDays"] = _settings.min1RetentionDays;
+  doc["spikeCheckedUntil"] = _spikeCheckedUntil;
 
   bool ok = false;
   if (_sdMounted) {
@@ -235,6 +237,7 @@ void TimeSeriesStore::tick(uint32_t nowUnix) {
   // Einmalig nach dem Start (sobald die Uhrzeit gültig ist): Mittelwerte aus Rohdaten wiederherstellen
   if (!_aggregatesRebuilt) {
     _aggregatesRebuilt = true;
+    repairStoredSpikes(nowUnix);
     rebuildAggregatesFromRaw(nowUnix);
   }
 
@@ -765,4 +768,299 @@ void TimeSeriesStore::serializeStorageStatus(JsonObject out, size_t activeSensor
   est["flushesPerDay"] = 86400UL / _settings.flushIntervalSec;
 
   xSemaphoreGive(_ioMutex);
+}
+
+// ============================================================================
+// Ausreißer in gespeicherten Rohdaten entfernen
+// ============================================================================
+namespace {
+// Grenzwerte der Erkennung (Temperaturen * 100)
+constexpr int SPIKE_JUMP_X100 = 500;    // Ausreißer weicht > 5 K von den Nachbarwerten ab
+constexpr int SPIKE_STABLE_X100 = 200;  // Nachbarwerte untereinander max. 2 K auseinander
+constexpr int SPIKE_LEVEL_X100 = 300;   // Wert vor und nach dem Ausreißer max. 3 K auseinander
+constexpr int16_t POWER_ON_X100 = 8500; // DS18B20-Einschaltwert 85,00 °C
+constexpr int16_t MIN_VALID_X100 = -6000;
+constexpr int16_t MAX_VALID_X100 = 13000;
+constexpr uint32_t SPIKE_GAP_SEC = 60;  // größere Lücke = neuer Messabschnitt
+constexpr uint8_t SPIKE_MAX_RUN = 3;    // max. Anzahl aufeinanderfolgender Ausreißer
+constexpr uint8_t SPIKE_WIN = SPIKE_MAX_RUN + 3;
+
+struct SpikeSample {
+  uint32_t ts;
+  int16_t v;
+  uint16_t slot;
+  uint16_t file;
+  uint32_t rec;
+};
+
+struct SpikeWindow {
+  SpikeSample s[SPIKE_WIN];
+  uint8_t n = 0;
+  uint16_t segLen = 0;
+  bool segStartInWin = true;  // s[0] ist der erste Wert des Messabschnitts
+  bool any = false;
+  uint32_t lastTs = 0;
+};
+
+struct AggFix {
+  TsTier tier;
+  uint16_t slot;
+  uint32_t start;
+  uint32_t dur;
+  double sum;
+  uint32_t cnt;
+  int16_t mn;
+  int16_t mx;
+};
+
+inline int devX100(int16_t a, int16_t b) { return abs((int)a - (int)b); }
+}  // namespace
+
+void TimeSeriesStore::repairStoredSpikes(uint32_t nowUnix) {
+  if (!_sdMounted) return;
+  const uint32_t startMs = millis();
+  xSemaphoreTake(_ioMutex, portMAX_DELAY);
+
+  // 1. Rohdateien ab dem zuletzt geprüften Tag (mit einem Tag Überlappung)
+  const uint32_t fromDay = (_spikeCheckedUntil >= 86400UL)
+                             ? (_spikeCheckedUntil / 86400UL - 1UL) * 86400UL : 0;
+  std::vector<String> files;
+  File dir = SD_MMC.open(TS_DIR_RAW);
+  if (dir && dir.isDirectory()) {
+    File entry = dir.openNextFile();
+    while (entry) {
+      String name = entry.name();
+      entry.close();
+      int slash = name.lastIndexOf('/');
+      if (slash >= 0) name = name.substring(slash + 1);
+      int y = 0, m = 0, d = 0;
+      if (sscanf(name.c_str(), "%4d-%2d-%2d.bin", &y, &m, &d) == 3 &&
+          parseDateStartUnix(y, m, d) >= fromDay) {
+        files.push_back(String(TS_DIR_RAW) + "/" + name);
+      }
+      entry = dir.openNextFile();
+    }
+    dir.close();
+  }
+  std::sort(files.begin(), files.end());
+
+  // 2. Je Sensor chronologisch durchlaufen und Ausreißer erkennen
+  std::vector<SpikeWindow> win(MAX_SENSORS);
+  std::vector<SpikeSample> deleted;
+  size_t scanned = 0;
+
+  auto drop = [&](SpikeWindow& w, uint8_t from, uint8_t count) {
+    for (uint8_t i = 0; i < count; i++) deleted.push_back(w.s[from + i]);
+    for (uint8_t i = from + count; i < w.n; i++) w.s[i - count] = w.s[i];
+    w.n -= count;
+  };
+
+  // Ausreißer zwischen zwei passenden Werten bzw. direkt am Anfang eines Messabschnitts
+  auto checkRuns = [&](SpikeWindow& w) {
+    if (w.n < 3) return;
+    const int16_t b1 = w.s[w.n - 2].v;
+    const int16_t b2 = w.s[w.n - 1].v;
+    if (devX100(b1, b2) > SPIKE_STABLE_X100) return;
+    for (uint8_t k = 1; k <= SPIKE_MAX_RUN && w.n >= k + 2; k++) {
+      const uint8_t runStart = w.n - 2 - k;
+      const bool hasPrev = runStart > 0;
+      if (!hasPrev && (!w.segStartInWin || b1 == POWER_ON_X100 || b2 == POWER_ON_X100)) break;
+      const int16_t p = hasPrev ? w.s[runStart - 1].v : 0;
+      if (hasPrev && devX100(p, b1) > SPIKE_LEVEL_X100) continue;
+      bool allOut = true;
+      for (uint8_t i = runStart; i < runStart + k && allOut; i++) {
+        if (devX100(w.s[i].v, b1) <= SPIKE_JUMP_X100) allOut = false;
+        if (hasPrev && devX100(w.s[i].v, p) <= SPIKE_JUMP_X100) allOut = false;
+      }
+      if (allOut) {
+        drop(w, runStart, k);
+        return;
+      }
+    }
+  };
+
+  // Ausreißer am Ende eines Messabschnitts (z. B. beim Abstecken) und
+  // kurze Abschnitte, die nur aus dem Einschaltwert 85,00 °C bestehen
+  auto finishSegment = [&](SpikeWindow& w) {
+    for (uint8_t k = 1; k <= SPIKE_MAX_RUN && w.n >= k + 2; k++) {
+      const int16_t q1 = w.s[w.n - k - 2].v;
+      const int16_t q2 = w.s[w.n - k - 1].v;
+      if (devX100(q1, q2) > SPIKE_STABLE_X100) continue;
+      bool allOut = true;
+      for (uint8_t i = w.n - k; i < w.n && allOut; i++) {
+        if (devX100(w.s[i].v, q2) <= SPIKE_JUMP_X100) allOut = false;
+      }
+      if (allOut) {
+        drop(w, w.n - k, k);
+        break;
+      }
+    }
+    if (w.segStartInWin && w.segLen <= SPIKE_MAX_RUN && w.n > 0) {
+      bool allPowerOn = true;
+      for (uint8_t i = 0; i < w.n; i++) {
+        if (w.s[i].v != POWER_ON_X100) allPowerOn = false;
+      }
+      if (allPowerOn) drop(w, 0, w.n);
+    }
+    w.n = 0;
+    w.segLen = 0;
+    w.segStartInWin = true;
+  };
+
+  auto feed = [&](const SpikeSample& x) {
+    if (x.v < MIN_VALID_X100 || x.v > MAX_VALID_X100) {  // außerhalb jedes möglichen Messbereichs
+      deleted.push_back(x);
+      return;
+    }
+    SpikeWindow& w = win[x.slot];
+    if (w.any && (x.ts <= w.lastTs || x.ts - w.lastTs > SPIKE_GAP_SEC)) finishSegment(w);
+    w.any = true;
+    w.lastTs = x.ts;
+    if (w.n == SPIKE_WIN) {
+      for (uint8_t i = 1; i < w.n; i++) w.s[i - 1] = w.s[i];
+      w.n--;
+      w.segStartInWin = false;
+    }
+    w.s[w.n++] = x;
+    w.segLen++;
+    checkRuns(w);
+  };
+
+  std::vector<TsRecord> chunk(170);
+  for (size_t fi = 0; fi < files.size(); fi++) {
+    File f = SD_MMC.open(files[fi].c_str(), FILE_READ);
+    if (!f) continue;
+    uint32_t rec = 0;
+    while (f.available() >= (int)sizeof(TsRecord)) {
+      size_t n = f.read((uint8_t*)chunk.data(), chunk.size() * sizeof(TsRecord)) / sizeof(TsRecord);
+      if (n == 0) break;
+      for (size_t i = 0; i < n; i++, rec++) {
+        const TsRecord& r = chunk[i];
+        if (r.slot >= MAX_SENSORS) continue;  // bereits gelöscht
+        scanned++;
+        feed({ r.ts, r.avgX100, r.slot, (uint16_t)fi, rec });
+      }
+    }
+    f.close();
+  }
+  for (auto& w : win) {
+    if (w.any) finishSegment(w);
+  }
+
+  // 3. Ausreißer in den Rohdateien als gelöscht markieren (ungültiger Slot -> wird beim Lesen übersprungen)
+  const uint16_t DELETED_SLOT = 0xFFFF;
+  std::sort(deleted.begin(), deleted.end(), [](const SpikeSample& a, const SpikeSample& b) {
+    return a.file != b.file ? a.file < b.file : a.rec < b.rec;
+  });
+  for (size_t i = 0; i < deleted.size();) {
+    const uint16_t fi = deleted[i].file;
+    File f = SD_MMC.open(files[fi].c_str(), "r+");
+    for (; i < deleted.size() && deleted[i].file == fi; i++) {
+      const SpikeSample& d = deleted[i];
+      Serial.printf("[SD] Ausreißer gelöscht: Slot #%u, %.2f °C (ts %lu)\n",
+                    (unsigned)d.slot, d.v / 100.0f, (unsigned long)d.ts);
+      if (f && f.seek((size_t)d.rec * sizeof(TsRecord) + offsetof(TsRecord, slot))) {
+        f.write((const uint8_t*)&DELETED_SLOT, sizeof(DELETED_SLOT));
+      }
+    }
+    if (f) f.close();
+  }
+
+  // 4. Betroffene Minuten-, Stunden- und Tageswerte aus den bereinigten Rohdaten neu berechnen
+  std::vector<AggFix> fixes;
+  auto addFix = [&](TsTier tier, uint16_t slot, uint32_t ts, uint32_t dur) {
+    const uint32_t start = ts / dur * dur;
+    for (const auto& fx : fixes) {
+      if (fx.tier == tier && fx.slot == slot && fx.start == start) return;
+    }
+    fixes.push_back({ tier, slot, start, dur, 0.0, 0, 0, 0 });
+  };
+  for (const auto& d : deleted) {
+    addFix(TsTier::MIN1, d.slot, d.ts, 60UL);
+    addFix(TsTier::HOUR1, d.slot, d.ts, 3600UL);
+    addFix(TsTier::DAY1, d.slot, d.ts, 86400UL);
+  }
+
+  std::vector<uint32_t> days;
+  for (const auto& fx : fixes) {
+    const uint32_t day = fx.start / 86400UL;
+    if (std::find(days.begin(), days.end(), day) == days.end()) days.push_back(day);
+  }
+  for (uint32_t day : days) {
+    File f = SD_MMC.open(makeFilePath(TsTier::RAW, day * 86400UL).c_str(), FILE_READ);
+    if (!f) continue;
+    while (f.available() >= (int)sizeof(TsRecord)) {
+      size_t n = f.read((uint8_t*)chunk.data(), chunk.size() * sizeof(TsRecord)) / sizeof(TsRecord);
+      if (n == 0) break;
+      for (size_t i = 0; i < n; i++) {
+        const TsRecord& r = chunk[i];
+        if (r.slot >= MAX_SENSORS) continue;
+        for (auto& fx : fixes) {
+          if (fx.slot != r.slot || r.ts < fx.start || r.ts >= fx.start + fx.dur) continue;
+          if (fx.cnt == 0) { fx.mn = r.minX100; fx.mx = r.maxX100; }
+          if (r.minX100 < fx.mn) fx.mn = r.minX100;
+          if (r.maxX100 > fx.mx) fx.mx = r.maxX100;
+          fx.sum += r.avgX100;
+          fx.cnt++;
+        }
+      }
+    }
+    f.close();
+  }
+
+  size_t fixedAgg = 0;
+  std::vector<bool> done(fixes.size(), false);
+  for (size_t a = 0; a < fixes.size(); a++) {
+    if (done[a]) continue;
+    const String path = makeFilePath(fixes[a].tier, fixes[a].start);
+    // Alle Korrekturen derselben Datei gemeinsam erledigen
+    std::vector<size_t> group;
+    for (size_t b = a; b < fixes.size(); b++) {
+      if (!done[b] && fixes[b].tier == fixes[a].tier && makeFilePath(fixes[b].tier, fixes[b].start) == path) {
+        group.push_back(b);
+        done[b] = true;
+      }
+    }
+    File f = SD_MMC.open(path.c_str(), FILE_READ);
+    if (!f) continue;
+    std::vector<std::pair<uint32_t, size_t>> hits;  // Record-Nr. -> Korrektur
+    uint32_t rec = 0;
+    while (f.available() >= (int)sizeof(TsRecord)) {
+      size_t n = f.read((uint8_t*)chunk.data(), chunk.size() * sizeof(TsRecord)) / sizeof(TsRecord);
+      if (n == 0) break;
+      for (size_t i = 0; i < n; i++, rec++) {
+        for (size_t g : group) {
+          if (chunk[i].slot == fixes[g].slot && chunk[i].ts == fixes[g].start) hits.push_back({ rec, g });
+        }
+      }
+    }
+    f.close();
+    if (hits.empty()) continue;
+    f = SD_MMC.open(path.c_str(), "r+");
+    if (!f) continue;
+    for (const auto& h : hits) {
+      const AggFix& fx = fixes[h.second];
+      TsRecord out = { fx.start, fx.slot, 0, 0, 0 };
+      if (fx.cnt > 0) {
+        out.avgX100 = (int16_t)lround(fx.sum / (double)fx.cnt);
+        out.minX100 = fx.mn;
+        out.maxX100 = fx.mx;
+      } else {
+        out.slot = DELETED_SLOT;  // keine gültigen Rohwerte mehr in diesem Zeitraum
+      }
+      if (f.seek((size_t)h.first * sizeof(TsRecord))) {
+        f.write((const uint8_t*)&out, sizeof(out));
+        fixedAgg++;
+      }
+    }
+    f.close();
+  }
+
+  _spikeCheckedUntil = nowUnix;
+  saveSettings();
+  xSemaphoreGive(_ioMutex);
+
+  Serial.printf("[SD] Ausreißer-Prüfung: %u Rohwerte geprüft, %u gelöscht, %u Mittelwerte korrigiert (%lu ms)\n",
+                (unsigned)scanned, (unsigned)deleted.size(), (unsigned)fixedAgg,
+                (unsigned long)(millis() - startMs));
 }
