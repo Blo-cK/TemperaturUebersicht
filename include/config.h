@@ -8,6 +8,22 @@
 // 1-Wire Bus auf GPIO 4 (UEXT Pin 3 / EXT1 Pin 9 – konfliktfrei zu SD & ETH)
 constexpr uint8_t ONE_WIRE_BUS_PIN = 4;
 
+// Alarm-Ausgänge (alle an der UEXT-Buchse, frei von ETH/SD/Strapping-Problemen beim Booten)
+constexpr uint8_t ALARM_LED_HIGH_PIN = 13;  // UEXT Pin 6  – LED "zu heiß"  (Max-Grenze überschritten)
+constexpr uint8_t ALARM_LED_LOW_PIN  = 5;   // UEXT Pin 10 – LED "zu kalt"  (Min-Grenze unterschritten)
+constexpr uint8_t ALARM_BUZZER_PIN   = 16;  // UEXT Pin 5  – gemeinsamer Pieper (über Transistor)
+// Stumm-Taster: BUT1 auf dem Board (GPIO34, Pull-up auf dem Board, gedrückt = LOW).
+// Ein externer Taster wird parallel angeschlossen: GPIO34 ── Taster ── GND
+constexpr uint8_t ALARM_MUTE_BUTTON_PIN = 34;
+constexpr uint32_t ALARM_TEST_DURATION_MS = 3000;
+
+// Schalter-Eingänge (interner Pull-up: Schalter verbindet den Pin mit GND = "EIN")
+constexpr size_t SWITCH_COUNT = 2;
+constexpr uint8_t SWITCH_PINS[SWITCH_COUNT] = {32, 33};
+constexpr const char* SWITCH_DEFAULT_NAMES[SWITCH_COUNT] = {"Schalter 1", "Schalter 2"};  // änderbar in den Einstellungen
+constexpr const char* SWITCH_DEFAULT_COLORS[SWITCH_COUNT] = {"#f59e0b", "#a855f7"};
+constexpr const char* SD_SWITCH_LOG = "/ts/switch.bin";
+
 // Maximale Anzahl verwalteter Sensoren & Gruppen (im RAM/Index)
 constexpr size_t MAX_SENSORS = 64;
 constexpr size_t MAX_GROUPS = 24;

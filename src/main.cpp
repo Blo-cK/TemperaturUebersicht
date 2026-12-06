@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "config.h"
+#include "alarm_output.h"
+#include "switch_inputs.h"
 #include "network_manager.h"
 #include "sensor_manager.h"
 #include "time_series_store.h"
@@ -15,6 +17,11 @@ static void sensorWorkerTask(void* param) {
   for (;;) {
     uint32_t cycleStart = millis();
     sensorManager.pollSensors();
+
+    static std::vector<AlarmSample> alarmSamples;
+    sensorManager.getAlarmSnapshot(alarmSamples);
+    alarmOutput.update(alarmSamples, lanManager.getUnixTime());
+    switchInputs.flush(lanManager.getUnixTime(), timeSeriesStore.isSdMounted());
 
     uint32_t nowUnix = lanManager.getUnixTime();
     timeSeriesStore.tick(nowUnix);
@@ -34,6 +41,10 @@ static void sensorWorkerTask(void* param) {
           Serial.printf(" | %s: %.2f°C", s->name.c_str(), s->currentTempC);
         }
       }
+      Serial.printf(" | Bus: %u gefunden, %u CRC-Fehler, %u ausserhalb, %u verworfen",
+                    (unsigned)sensorManager._busFound, (unsigned)sensorManager._busCrcErrors,
+                    (unsigned)sensorManager._busOutOfRange, (unsigned)sensorManager._busRejected);
+      sensorManager._busRejected = 0;
       Serial.println();
       sensorManager.unlock();
     }
@@ -52,6 +63,9 @@ void setup() {
   Serial.println(" TempÜbersicht – Olimex ESP32-POE-ISO Datenlogger & Web-App");
   Serial.println("============================================================");
 
+  alarmOutput.begin();  // Ausgänge sofort definiert auf LOW setzen
+  switchInputs.begin();
+
   if (!LittleFS.begin(true)) {
     Serial.println("[LFS] FEHLER beim Mounten von LittleFS!");
   } else {
@@ -62,6 +76,8 @@ void setup() {
 
   bool sdOk = timeSeriesStore.begin();
   sensorManager.begin(sdOk);
+  alarmOutput.loadLog();
+  switchInputs.loadConfig();
   lanManager.begin();
   webApi.begin();
 

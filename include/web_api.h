@@ -21,6 +21,7 @@ private:
   void handlePostStorage();
   void handlePostNetwork();
   void handlePostSystem();
+  void handlePostAlarm();
   void handleUpdateUpload();
   void handleUpdateDone();
 

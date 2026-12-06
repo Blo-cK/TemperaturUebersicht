@@ -2,6 +2,8 @@
 #include "config.h"
 #include "network_manager.h"
 #include "sensor_manager.h"
+#include "alarm_output.h"
+#include "switch_inputs.h"
 #include "time_series_store.h"
 
 #include <ArduinoJson.h>
@@ -125,6 +127,43 @@ void WebApi::setupRoutes() {
   _server.on("/api/storage", HTTP_POST, [this]() { handlePostStorage(); });
   _server.on("/api/network", HTTP_POST, [this]() { handlePostNetwork(); });
   _server.on("/api/system", HTTP_POST, [this]() { handlePostSystem(); });
+  _server.on("/api/alarm", HTTP_POST, [this]() { handlePostAlarm(); });
+  _server.on("/api/switch", HTTP_POST, [this]() {
+    JsonDocument doc;
+    if (deserializeJson(doc, _server.arg("plain"))) {
+      _server.send(400, "application/json", "{\"ok\":false}");
+      return;
+    }
+    int id = doc["id"] | -1;
+    bool ok = id >= 0 && switchInputs.setConfig((size_t)id, doc["name"] | String(""), doc["color"] | String(""));
+    _server.send(ok ? 200 : 400, "application/json",
+                 ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"Name/Farbe ungültig oder unbekannter Schalter\"}");
+  });
+  _server.on("/api/switches", HTTP_GET, [this]() {
+    uint32_t nowUnix = lanManager.getUnixTime();
+    uint32_t toTs = _server.hasArg("to") ? (uint32_t)_server.arg("to").toInt() : nowUnix;
+    uint32_t fromTs = _server.hasArg("from") ? (uint32_t)_server.arg("from").toInt()
+                                             : (toTs > 3600UL ? toTs - 3600UL : 0);
+    JsonDocument doc;
+    doc["from"] = fromTs;
+    doc["to"] = toTs;
+    doc["now"] = nowUnix;
+    switchInputs.historyToJson(fromTs, toTs, timeSeriesStore.isSdMounted(), doc.as<JsonObject>());
+    String out;
+    serializeJson(doc, out);
+    _server.sendHeader("Cache-Control", "no-store");
+    _server.send(200, "application/json; charset=utf-8", out);
+  });
+  _server.on("/api/alarms", HTTP_GET, [this]() {
+    JsonDocument doc;
+    alarmOutput.toJson(doc["summary"].to<JsonObject>());
+    alarmOutput.eventsToJson(doc["events"].to<JsonArray>());
+    doc["now"] = lanManager.getUnixTime();
+    String out;
+    serializeJson(doc, out);
+    _server.sendHeader("Cache-Control", "no-store");
+    _server.send(200, "application/json; charset=utf-8", out);
+  });
   _server.on("/api/update", HTTP_POST,
              [this]() { handleUpdateDone(); },
              [this]() { handleUpdateUpload(); });
@@ -152,6 +191,8 @@ void WebApi::handleState() {
 
   sensorManager.serializeSensorsAndGroups(root);
   lanManager.toJson(root["network"].to<JsonObject>());
+  alarmOutput.toJson(root["alarm"].to<JsonObject>());
+  switchInputs.toJson(root["inputs"].to<JsonArray>());
   timeSeriesStore.serializeStorageStatus(
     root["storage"].to<JsonObject>(),
     sensorManager.getSensorCount()
@@ -690,6 +731,32 @@ void WebApi::handlePostSystem() {
     return;
   }
   _server.send(400, "application/json", "{\"ok\":false,\"error\":\"Unbekannte Aktion\"}");
+}
+
+void WebApi::handlePostAlarm() {
+  JsonDocument doc;
+  if (deserializeJson(doc, _server.arg("plain"))) {
+    _server.send(400, "application/json", "{\"ok\":false}");
+    return;
+  }
+  String action = doc["action"] | "";
+  if (action == "mute") {
+    alarmOutput.mute();
+  } else if (action == "ack") {
+    size_t n = alarmOutput.acknowledge(doc["id"] | 0);
+    _server.send(200, "application/json", String("{\"ok\":true,\"count\":") + n + "}");
+    return;
+  } else if (action == "clear") {
+    size_t n = alarmOutput.clearAcknowledged();
+    _server.send(200, "application/json", String("{\"ok\":true,\"count\":") + n + "}");
+    return;
+  } else if (action == "test") {
+    alarmOutput.startTest();
+  } else {
+    _server.send(400, "application/json", "{\"ok\":false,\"error\":\"Unbekannte Aktion\"}");
+    return;
+  }
+  _server.send(200, "application/json", "{\"ok\":true}");
 }
 
 // Firmware-Update über die Web-Oberfläche (Datei "...-update.bin")

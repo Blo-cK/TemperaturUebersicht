@@ -3,6 +3,8 @@
 #include <ArduinoJson.h>
 #include <FS.h>
 #include "config.h"
+#include "alarm_output.h"
+#include <vector>
 
 struct GroupInfo {
   bool used = false;
@@ -108,6 +110,9 @@ public:
   static const char* pairKindName(PairKind k) { return k == PairKind::GROUP ? "g" : "s"; }
   bool deletePair(uint16_t pairId);
 
+  // Alarmzustand aller sichtbaren Sensoren (für LEDs, Pieper & Fehlerprotokoll)
+  void getAlarmSnapshot(std::vector<AlarmSample>& out) const;
+
   // JSON-Serialisierung (für /api/state und /api/sensors)
   void serializeSensorsAndGroups(JsonObject root) const;
 
@@ -133,6 +138,10 @@ private:
   PairInfo _pairs[MAX_PAIRS];
   uint16_t _nextPairId = 1;
   bool _sdAvailable = false;
+public:
+  // Bus-Diagnose des letzten Messzyklus (für die Statuszeile)
+  volatile size_t _busFound = 0, _busCrcErrors = 0, _busOutOfRange = 0, _busRejected = 0;
+private:
   mutable SemaphoreHandle_t _mutex = nullptr;
 };
 

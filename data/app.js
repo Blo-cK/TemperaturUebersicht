@@ -200,6 +200,8 @@ const App = (() => {
       this.selFrom = null;
       this.selTo = null;
       this.selecting = false;
+      // Ein/Aus-Spuren unter dem Graphen (z. B. Schalter-Eingänge)
+      this.lanes = [];
       this.bindEvents();
     }
 
@@ -332,6 +334,20 @@ const App = (() => {
       }, { passive: false });
     }
 
+    setLanes(lanes) {
+      this.lanes = lanes || [];
+    }
+
+    // Zustand einer Spur zum Zeitpunkt ts (null = unbekannt)
+    laneStateAt(lane, ts) {
+      let st = lane.initial;
+      for (const c of lane.changes) {
+        if (c.ts > ts) break;
+        st = c.on;
+      }
+      return st;
+    }
+
     setData(seriesList, minTs, maxTs, resetZoom = false) {
       this.seriesList = seriesList || [];
       this.baseMinTs = minTs || 0;
@@ -413,7 +429,10 @@ const App = (() => {
       this.padT = Math.round(remPx * 1.5);
       this.padB = Math.round(remPx * 2.1);
       this.plotW = Math.max(10, W - this.padL - this.padR);
-      const plotH = Math.max(10, H - this.padT - this.padB);
+      const laneH = Math.round(remPx * 1.15);
+      const laneGap = Math.round(remPx * 0.3);
+      const lanesH = this.lanes.length ? laneGap + this.lanes.length * (laneH + laneGap) : 0;
+      const plotH = Math.max(10, H - this.padT - this.padB - lanesH);
 
       const [minT, maxT] = this.getCurrentDomain();
       const spanT = Math.max(1, maxT - minT);
@@ -497,7 +516,7 @@ const App = (() => {
         } else {
           tLbl = d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
         }
-        ctx.fillText(tLbl, x, this.padT + plotH + Math.round(remPx * 0.45));
+        ctx.fillText(tLbl, x, this.padT + plotH + lanesH + Math.round(remPx * 0.45));
       }
 
       // Clipping auf Zeichenfläche
@@ -593,6 +612,46 @@ const App = (() => {
 
       ctx.restore(); // Ende Clip
 
+      // 2b. Ein/Aus-Spuren unter dem Graphen (gleiche Zeitachse)
+      if (this.lanes.length) {
+        const nowTs = Math.floor(Date.now() / 1000);
+        this.lanes.forEach((lane, li) => {
+          const y = this.padT + plotH + laneGap + li * (laneH + laneGap);
+          ctx.save();
+          ctx.fillStyle = textMuted;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.font = `600 ${Math.max(9, Math.round(remPx * 0.62))}px system-ui, sans-serif`;
+          ctx.fillText(lane.short || lane.label, this.padL - Math.round(remPx * 0.45), y + laneH / 2);
+          // Grundlinie = AUS
+          ctx.fillStyle = gridColor;
+          ctx.fillRect(this.padL, y, this.plotW, laneH);
+          ctx.beginPath();
+          ctx.rect(this.padL, y, this.plotW, laneH);
+          ctx.clip();
+          // Abschnitte durchgehen: [Start, Ende) mit Zustand
+          const endT = Math.min(maxT, lane.liveUntil ?? nowTs);
+          let st = this.laneStateAt(lane, minT);
+          let segStart = minT;
+          const segs = [];
+          for (const c of lane.changes) {
+            if (c.ts <= minT) continue;
+            if (c.ts >= endT) break;
+            segs.push([segStart, c.ts, st]);
+            segStart = c.ts;
+            st = c.on;
+          }
+          segs.push([segStart, endT, st]);
+          for (const [a, b, on] of segs) {
+            if (on !== true || b <= a) continue;
+            ctx.fillStyle = lane.color;
+            ctx.globalAlpha = 0.85;
+            ctx.fillRect(xOf(a), y, Math.max(1.5, xOf(b) - xOf(a)), laneH);
+          }
+          ctx.restore();
+        });
+      }
+
       // Kompakt-Legende oben im Graphen
       let legX = this.padL + 6;
       const legY = Math.round(remPx * 0.65);
@@ -622,7 +681,7 @@ const App = (() => {
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(this.hoverX, this.padT);
-        ctx.lineTo(this.hoverX, this.padT + plotH);
+        ctx.lineTo(this.hoverX, this.padT + plotH + lanesH);
         ctx.stroke();
         ctx.restore();
 
@@ -649,6 +708,13 @@ const App = (() => {
         if (tt && hits.length > 0) {
           hits.sort((a, b) => b.p.avg - a.p.avg);
           let html = `<div class="tt-time">${fmtDateTime(snapTs)}</div>`;
+          for (const lane of this.lanes) {
+            const st = this.laneStateAt(lane, hoverTs);
+            html += `<div class="tt-row">
+              <span><span style="color:${lane.color}">■</span> ${escHtml(lane.label)}</span>
+              <strong>${st === null ? '?' : (st ? 'EIN' : 'AUS')}</strong>
+            </div>`;
+          }
           for (const h of hits.slice(0, 12)) {
             const bandTxt = (h.p.min !== undefined && h.p.max !== undefined && Math.abs(h.p.max - h.p.min) >= 0.05)
               ? ` <span class="muted">(${h.p.min.toFixed(1)}..${h.p.max.toFixed(1)})</span>` : '';
@@ -749,6 +815,16 @@ const App = (() => {
       state.pairs = (data.pairs || []).slice().sort((a, b) => a.id - b.id);
       state.network = data.network || {};
       state.storage = data.storage || {};
+      state.alarm = data.alarm || {};
+      const inputSig = JSON.stringify((data.inputs || []).map(x => x.on));
+      const inputsChanged = state.inputs && inputSig !== JSON.stringify(state.inputs.map(x => x.on));
+      state.inputs = data.inputs || [];
+      if (inputsChanged && state.activeTab === 'overview' && chartInstances['main-canvas']) {
+        chartInstances['main-canvas'].setLanes(switchLanes());
+        chartInstances['main-canvas'].draw();
+      }
+      renderAlarmBadge();
+      if (state.activeTab === 'alarms') loadAlarms();
       const fwEl = document.getElementById('fw-version');
       if (fwEl && data.firmware) fwEl.textContent = data.firmware;
 
@@ -827,7 +903,11 @@ const App = (() => {
     const msgs = [];
     highs.forEach(s => msgs.push(`🔴 Übertemperatur: ${escHtml(s.name)} (${fmtTemp(s.tempC)} > ${fmtTemp(s.maxWarnC, 1)})`));
     lows.forEach(s => msgs.push(`🔵 Untertemperatur: ${escHtml(s.name)} (${fmtTemp(s.tempC)} < ${fmtTemp(s.minWarnC, 1)})`));
-    banner.innerHTML = msgs.join(' &nbsp;·&nbsp; ');
+    const al = state.alarm || {};
+    const buzzerHtml = al.buzzing
+      ? `<button class="btn btn-sm btn-secondary banner-btn" onclick="App.muteAlarm()" title="Pieper aus, bis ein weiterer Sensor in den Alarm geht (auch per Taster BUT1 am Gerät)">🔇 Pieper aus</button>`
+      : (al.muted ? `<span class="muted text-sm">🔇 Pieper stumm</span>` : '');
+    banner.innerHTML = `<span>${msgs.join(' &nbsp;·&nbsp; ')}</span>${buzzerHtml}`;
     banner.classList.remove('hidden');
   }
 
@@ -872,7 +952,7 @@ const App = (() => {
             </div>
             <div class="kpi-tags">${warnBadge}${warmBadge}${tags}</div>
           </div>`;
-        }).join('') + renderPairTiles();
+        }).join('') + renderPairTiles() + renderSwitchTiles();
       }
     }
 
@@ -951,6 +1031,48 @@ const App = (() => {
   }
 
   // Live-Kacheln für ΔT-Paare (A − B)
+  const SWITCH_COLORS = ['#f59e0b', '#a855f7', '#10b981', '#ec4899'];  // Ersatz, falls das Gerät keine Farbe liefert
+  function switchColor(s, i) {
+    const live = (state.inputs || []).find(x => x.id === s.id);
+    return live?.color || s.color || SWITCH_COLORS[i % SWITCH_COLORS.length];
+  }
+
+  // Schalter-Verlauf als Spuren für den Hauptgraphen; der Live-Zustand ergänzt
+  // Änderungen, die nach dem letzten Laden passiert sind.
+  function switchLanes() {
+    const sw = state.mainSwitches;
+    if (!sw || !Array.isArray(sw.switches)) return [];
+    return sw.switches.map((s, i) => {
+      const changes = (s.changes || []).map(([ts, on]) => ({ ts, on: Boolean(on) }));
+      const live = (state.inputs || []).find(x => x.id === s.id);
+      const last = changes.length ? changes[changes.length - 1].on : s.initial;
+      if (live && last !== live.on) changes.push({ ts: Math.floor(Date.now() / 1000), on: live.on });
+      return {
+        label: s.name,
+        short: `S${i + 1}`,
+        color: switchColor(s, i),
+        initial: s.initial,
+        changes
+      };
+    });
+  }
+
+  function renderSwitchTiles() {
+    return (state.inputs || []).map((s, i) => {
+      const color = switchColor(s, i);
+      return `<div class="kpi-card kpi-switch ${s.on ? 'switch-on' : ''}" style="--sensor-color:${color}"
+                   title="Eingang ${escHtml(s.name)} – Verlauf als Spur unter dem Hauptgraphen">
+        <div class="kpi-top">
+          <span class="kpi-name">${escHtml(s.name)}</span>
+          <span class="muted text-sm">Eingang</span>
+        </div>
+        <div class="kpi-val-row">
+          <span class="kpi-temp switch-state">${s.on ? 'EIN' : 'AUS'}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function renderPairTiles() {
     return state.pairs.map(pr => {
       const kA = pr.kindA || 's', kB = pr.kindB || 's';
@@ -1228,11 +1350,15 @@ const App = (() => {
 
     const seq = ++state.mainLoadSeq;
     try {
+      const swReq = fetch(`/api/switches?from=${fromTs}&to=${toTs}`)
+        .then(x => (x.ok ? x.json() : null)).catch(() => null);
       const r = await fetch(`/api/series?from=${fromTs}&to=${toTs}&maxPts=420`);
       if (!r.ok || seq !== state.mainLoadSeq) return;
       const data = await r.json();
+      const sw = await swReq;
       if (seq !== state.mainLoadSeq) return;
       state.mainSeriesRaw = data;
+      if (sw) state.mainSwitches = sw;
       redrawMainChart(resetZoom);
     } catch (_) {}
   }
@@ -1350,6 +1476,7 @@ const App = (() => {
       meta.textContent = `Datenstufe: ${tierMap[raw.tier] || raw.tier} · ${fmtDateTime(raw.from)} bis ${fmtDateTime(raw.to)}`;
     }
 
+    chart.setLanes(switchLanes());
     chart.setData(series, raw.from, raw.to, resetZoom);
     redrawPairChart(raw, bySlot, resetZoom);
     renderSelectionStats();
@@ -1737,7 +1864,8 @@ const App = (() => {
     const sig = JSON.stringify({
       s: state.sensors.map(x => [x.slot, x.id, x.name, x.color, x.groupIds, x.hasMinWarn, x.minWarnC, x.hasMaxWarn, x.maxWarnC, x.offsetC, x.hidden]),
       g: state.groups.map(x => [x.id, x.name, x.color]),
-      p: state.pairs.map(x => [x.id, x.name, x.color, x.kindA, x.slotA, x.kindB, x.slotB])
+      p: state.pairs.map(x => [x.id, x.name, x.color, x.kindA, x.slotA, x.kindB, x.slotB]),
+      i: (state.inputs || []).map(x => [x.id, x.name, x.color])
     });
 
     if (sig !== state.settingsStructSig) {
@@ -1758,6 +1886,11 @@ const App = (() => {
         warmEl.classList.toggle('hidden', !s.warming);
         if (s.warming) warmEl.textContent = `🔥 Erwärmt sich (${fmtSigned(s.delta15sC, 2)})`;
       }
+    }
+
+    for (const s of state.inputs || []) {
+      const el = document.getElementById(`swcfg-state-${s.id}`);
+      if (el) el.textContent = s.on ? 'EIN' : 'AUS';
     }
 
     // Speicher-Formular beim ersten Laden befüllen
@@ -1836,6 +1969,25 @@ const App = (() => {
           </div>
         `).join('');
       }
+    }
+
+    // Schalter-Eingänge
+    const swList = document.getElementById('settings-switch-list');
+    if (swList) {
+      const inputs = state.inputs || [];
+      swList.innerHTML = inputs.length === 0
+        ? `<div class="muted text-sm">Keine Schalter-Eingänge vorhanden.</div>`
+        : inputs.map((s, i) => `
+          <div class="grp-row">
+            <div class="inline-form" style="flex:1">
+              <input type="color" id="edit-swcol-${s.id}" value="${escHtml(switchColor(s, i))}" class="color-picker"
+                     title="Farbe für Kachel und Verlaufsspur – wird sofort gespeichert" onchange="App.saveSwitchName(${s.id})" />
+              <input type="text" id="edit-swname-${s.id}" value="${escHtml(s.name)}" class="input" maxlength="64"
+                     title="Name – wird automatisch gespeichert"
+                     oninput="App.saveSwitchNameLive(${s.id})" onchange="App.saveSwitchName(${s.id})" onkeydown="if (event.key === 'Enter') this.blur()" />
+            </div>
+            <span class="muted text-sm" id="swcfg-state-${s.id}">${s.on ? 'EIN' : 'AUS'}</span>
+          </div>`).join('');
     }
 
     // ΔT-Paare
@@ -2057,6 +2209,37 @@ const App = (() => {
   }
 
   // Gruppen-/Paarnamen beim Tippen automatisch übernehmen
+  function saveSwitchNameLive(id) { debounce(`switch-${id}`, () => saveSwitchName(id, true), 400); }
+
+  async function saveSwitchName(id, live = false) {
+    if (!live) clearTimeout(debounceTimers[`switch-${id}`]);
+    const el = document.getElementById(`edit-swname-${id}`);
+    const sw = (state.inputs || []).find(x => x.id === id);
+    const color = document.getElementById(`edit-swcol-${id}`)?.value || '';
+    const name = (el?.value || '').trim();
+    if (!name) {
+      if (live) return;
+      toast('Bitte einen Namen eingeben.');
+      if (sw && el) el.value = sw.name;
+      return;
+    }
+    if (sw && sw.name === name && sw.color === color) return;
+    const r = await fetch('/api/switch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, name, color })
+    }).catch(() => null);
+    if (!r || !r.ok) { toast('Fehler beim Speichern.'); return; }
+    if (sw) { sw.name = name; sw.color = color; }
+    const msw = state.mainSwitches?.switches?.[id];
+    if (msw) { msw.name = name; msw.color = color; }
+    if (!live) toast(`„${name}“ gespeichert.`);
+    await fetchState();
+    renderOverviewKpisAndFilters();
+    const main = chartInstances['main-canvas'];
+    if (main) { main.setLanes(switchLanes()); main.draw(); }
+  }
+
   function saveGroupLive(id) { debounce(`group-${id}`, () => saveGroup(id, true), 400); }
   function savePairLive(id) { debounce(`pair-${id}`, () => savePair(id, true), 400); }
 
@@ -2362,6 +2545,132 @@ const App = (() => {
     await fetchState();
   }
 
+  async function postAlarm(action) {
+    const r = await fetch('/api/alarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    }).catch(() => null);
+    return Boolean(r && r.ok);
+  }
+  async function muteAlarm() {
+    if (await postAlarm('mute')) { await fetchState(); if (state.activeTab === 'alarms') await loadAlarms(); }
+    else toast('Pieper konnte nicht stummgeschaltet werden.');
+  }
+  async function testAlarm() {
+    if (await postAlarm('test')) toast('Test läuft: beide LEDs und der Pieper sind jetzt 3 Sekunden an.');
+    else toast('Test konnte nicht gestartet werden.');
+  }
+
+  // --------------------------------------------------------------------------
+  // SEITE: FEHLERÜBERSICHT
+  // --------------------------------------------------------------------------
+  function renderAlarmBadge() {
+    const el = document.getElementById('nav-alarm-badge');
+    if (!el) return;
+    const al = state.alarm || {};
+    const n = (al.active || 0) + (al.unacked || 0);
+    el.textContent = n;
+    el.classList.toggle('hidden', n === 0);
+    el.classList.toggle('nav-badge-active', (al.active || 0) > 0);
+  }
+
+  let alarmsLoading = false;
+  async function loadAlarms() {
+    if (alarmsLoading) return;
+    alarmsLoading = true;
+    try {
+      const r = await fetch('/api/alarms');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.alarmLog = await r.json();
+      renderAlarms();
+    } catch (_) {
+      /* nächster Versuch beim nächsten Abruf */
+    } finally {
+      alarmsLoading = false;
+    }
+  }
+
+  function renderAlarms() {
+    const data = state.alarmLog || { events: [], summary: {} };
+    const sum = data.summary || {};
+    const events = data.events || [];
+    const now = data.now || Math.floor(Date.now() / 1000);
+    const validTs = ts => ts > 1000000000;  // vor gesetzter Uhrzeit: unbekannt
+
+    const out = document.getElementById('alarm-outputs');
+    if (out) {
+      const lamp = (on, cls, label) => `<span class="alarm-lamp ${on ? `on ${cls}` : ''}"><span class="alarm-lamp-dot"></span>${label}: <strong>${on ? 'an' : 'aus'}</strong></span>`;
+      out.innerHTML = lamp(sum.ledHigh, 'lamp-high', 'LED zu warm') +
+        lamp(sum.ledLow, 'lamp-low', 'LED zu kalt') +
+        `<span class="alarm-lamp ${sum.buzzing ? 'on lamp-high' : ''}"><span class="alarm-lamp-dot"></span>Pieper: <strong>${sum.buzzing ? 'piept' : (sum.muted ? 'stumm' : 'aus')}</strong></span>` +
+        (sum.buzzing ? `<button class="btn btn-secondary btn-sm" onclick="App.muteAlarm()">🔇 Pieper aus</button>` : '');
+    }
+    const ackAll = document.getElementById('alarm-ack-all');
+    if (ackAll) {
+      ackAll.disabled = !(sum.unacked > 0);
+      ackAll.title = sum.active > 0
+        ? 'Laufende Fehler lassen sich erst zurücksetzen, wenn der Wert wieder im Normalbereich ist'
+        : 'Schaltet die Alarm-LEDs aus';
+    }
+    const clr = document.getElementById('alarm-clear');
+    if (clr) clr.disabled = !events.some(e => e.acked);
+
+    const tbody = document.querySelector('#alarm-table tbody');
+    if (!tbody) return;
+    if (events.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="10" class="muted">Keine Fehler aufgezeichnet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = events.map(e => {
+      const high = e.type === 'high';
+      const running = !e.end;
+      const status = running
+        ? `<span class="tag-badge ${high ? 'badge-warn-high' : 'badge-warn-low'}">● läuft</span>`
+        : (e.acked ? `<span class="tag-badge">✓ zurückgesetzt</span>` : `<span class="tag-badge badge-warm">offen</span>`);
+      const art = high
+        ? `<span class="tag-badge badge-warn-high">▲ zu warm</span>`
+        : `<span class="tag-badge badge-warn-low">▼ zu kalt</span>`;
+      const endTs = running ? now : e.end;
+      const dur = validTs(e.start) && validTs(endTs) ? fmtDuration(endTs - e.start) : '—';
+      const dev = high ? e.peakC - e.thresholdC : e.thresholdC - e.peakC;
+      const action = (!running && !e.acked)
+        ? `<button class="btn btn-ghost btn-sm" onclick="App.ackAlarms(${e.id})">Zurücksetzen</button>` : '';
+      return `<tr class="${e.acked ? 'row-acked' : ''}">
+        <td>${status}</td>
+        <td><strong>${escHtml(e.name)}</strong></td>
+        <td>${art}</td>
+        <td>${validTs(e.start) ? fmtDateTime(e.start) : '—'}</td>
+        <td>${running ? '<span class="muted">läuft noch</span>' : (validTs(e.end) ? fmtDateTime(e.end) : '—')}</td>
+        <td>${dur}${running ? ' <span class="muted text-sm">bisher</span>' : ''}</td>
+        <td>${fmtTemp(e.thresholdC, 1)}</td>
+        <td><strong>${fmtTemp(e.peakC)}</strong></td>
+        <td>${high ? '+' : '−'}${fmtTemp(Math.max(0, dev)).replace(' °C', ' K')} ${high ? 'zu warm' : 'zu kalt'}</td>
+        <td>${action}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function ackAlarms(id) {
+    const r = await fetch('/api/alarm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'ack', id })
+    }).catch(() => null);
+    if (!r || !r.ok) { toast('Zurücksetzen fehlgeschlagen.'); return; }
+    const res = await r.json().catch(() => ({}));
+    if (id === 0) toast(res.count ? `${res.count} Fehler zurückgesetzt.` : 'Keine beendeten Fehler zum Zurücksetzen.');
+    await fetchState();
+    await loadAlarms();
+  }
+
+  async function clearAlarms() {
+    if (!confirm('Alle zurückgesetzten Einträge endgültig aus der Liste löschen?')) return;
+    const ok = await postAlarm('clear');
+    if (!ok) toast('Löschen fehlgeschlagen.');
+    await loadAlarms();
+  }
+
   async function restartDevice() {
     if (!confirm('Gerät neu starten? Alle Messwerte werden vorher auf die SD-Karte gesichert. Die Seite verbindet sich danach automatisch neu.')) return;
     try {
@@ -2513,6 +2822,8 @@ const App = (() => {
       } else {
         loadAnalytics();
       }
+    } else if (tab === 'alarms') {
+      loadAlarms();
     } else if (tab === 'settings') {
       renderSettingsLive();
     }
@@ -2572,11 +2883,17 @@ const App = (() => {
     exportCanvasPng,
     saveGroup,
     saveGroupLive,
+    saveSwitchName,
+    saveSwitchNameLive,
     moveItem,
     savePairLive,
     deleteGroup,
     togglePairCurve,
     restartDevice,
+    muteAlarm,
+    testAlarm,
+    ackAlarms,
+    clearAlarms,
     uploadFirmware,
     clearMainSelection,
     savePair,

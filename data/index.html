@@ -34,6 +34,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
         <span>Auswertung &amp; Export</span>
       </button>
+      <button class="nav-tab" data-tab="alarms" onclick="App.switchTab('alarms')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span>Fehler</span>
+        <span id="nav-alarm-badge" class="nav-badge hidden"></span>
+      </button>
       <button class="nav-tab" data-tab="settings" onclick="App.switchTab('settings')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Einstellungen</span>
@@ -304,6 +309,41 @@
     <!-- ================================================================== -->
     <!-- SEITE 4: EINSTELLUNGEN (Sensoren, Gruppen, SD-Speicher, Netzwerk)  -->
     <!-- ================================================================== -->
+    <section id="view-alarms" class="view">
+      <div class="card">
+        <div class="flex-between mb-2">
+          <div>
+            <h3 class="card-title">Fehlerübersicht</h3>
+            <p class="card-subtitle">Jede Über- oder Unterschreitung der Warngrenzen wird hier festgehalten. Die Alarm-LED bleibt an, bis der Fehler zurückgesetzt wird. Der Pieper piept nur, solange der Fehler ansteht.</p>
+          </div>
+          <div class="btn-row">
+            <button id="alarm-ack-all" class="btn btn-primary btn-sm" onclick="App.ackAlarms(0)">✓ Alle Fehler zurücksetzen</button>
+            <button id="alarm-clear" class="btn btn-ghost btn-sm" onclick="App.clearAlarms()" title="Entfernt alle zurückgesetzten Einträge aus der Liste">🗑 Zurückgesetzte löschen</button>
+          </div>
+        </div>
+        <div id="alarm-outputs" class="alarm-outputs"></div>
+        <div class="table-wrap">
+          <table class="data-table" id="alarm-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Sensor</th>
+                <th>Art</th>
+                <th>Beginn</th>
+                <th>Ende</th>
+                <th>Dauer</th>
+                <th>Grenze</th>
+                <th>Extremwert</th>
+                <th>Abweichung</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section id="view-settings" class="view">
       <div class="settings-grid">
         <!-- 1. Gruppen verwalten -->
@@ -337,6 +377,17 @@
         </div>
       </div>
 
+      <!-- Schalter-Eingänge -->
+      <div class="card">
+        <div class="flex-between mb-2">
+          <div>
+            <h3 class="card-title">Schalter-Eingänge</h3>
+            <p class="card-subtitle">Name für Kachel und Verlaufsspur in der Übersicht – wird beim Tippen automatisch gespeichert.</p>
+          </div>
+        </div>
+        <div id="settings-switch-list" class="item-list"></div>
+      </div>
+
       <!-- 3. ΔT-Paare -->
       <div class="card">
         <div class="flex-between mb-2">
@@ -362,6 +413,9 @@
           <div>
             <h3 class="card-title">Angeschlossene &amp; bekannte Temperatursensoren</h3>
             <p class="card-subtitle">Tipp zum Zuordnen: Halte einen Sensor 5–10 Sekunden zwischen den Fingern – er leuchtet hier sofort mit <strong>🔥 Erwärmt sich</strong> auf! Mit ▲▼ die Reihenfolge ändern – sie gilt in allen Ansichten.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-ghost btn-sm" onclick="App.testAlarm()" title="Beide Alarm-LEDs und der Pieper gehen 3 Sekunden lang an – zum Prüfen der Verkabelung">🔔 LEDs &amp; Pieper testen</button>
           </div>
         </div>
         <div id="settings-sensors-list" class="sensor-cfg-list"></div>

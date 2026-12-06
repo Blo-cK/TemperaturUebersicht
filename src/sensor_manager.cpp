@@ -162,6 +162,7 @@ void SensorManager::pollSensors() {
   size_t foundCount = 0;
 
   Placeholder<DSTherm::Scratchpad> scrpd;
+  size_t crcErrors = 0, outOfRange = 0;
   for (const auto& id : *s_ow) {
     if (foundCount >= MAX_SENSORS) break;
     if (!DSTherm::getFamilyName(id)) continue;
@@ -176,13 +177,20 @@ void SensorManager::pollSensors() {
       if (t >= -55.0f && t <= 125.0f) {
         found[foundCount].tempC = t;
         found[foundCount].valid = true;
+      } else {
+        outOfRange++;
       }
+    } else {
+      crcErrors++;
     }
     foundCount++;
   }
 
   uint32_t nowMs = millis();
   bool newSensorAdded = false;
+  _busFound = foundCount;
+  _busCrcErrors = crcErrors;
+  _busOutOfRange = outOfRange;
 
   lock();
   // Zuerst merken, wer in diesem Zyklus gesehen wurde
@@ -202,6 +210,7 @@ void SensorManager::pollSensors() {
       float calibrated = found[k].tempC + s.offsetC;
       const bool hadValue = s.online;
       if (!isPlausibleReading(s, calibrated, nowMs)) {
+        _busRejected++;
         // Erster Wert nach Start/Anstecken wartet nur auf Bestätigung – kein Ausreißer
         if (hadValue) Serial.printf("[1-Wire] Slot #%u: unplausiblen Messwert %.2f °C verworfen\n",
                       (unsigned)slot, calibrated);
@@ -534,6 +543,25 @@ const char* SensorManager::getAlertState(const SensorInfo& s) const {
   if (s.hasMaxWarn && s.currentTempC > s.maxWarnC) return "high";
   if (s.hasMinWarn && s.currentTempC < s.minWarnC) return "low";
   return "ok";
+}
+
+void SensorManager::getAlarmSnapshot(std::vector<AlarmSample>& out) const {
+  out.clear();
+  lock();
+  for (size_t i = 0; i < MAX_SENSORS; i++) {
+    const SensorInfo& s = _sensors[i];
+    if (!s.used || s.hidden) continue;  // wie das Warnbanner der Weboberfläche
+    const char* st = getAlertState(s);
+    AlarmSample a;
+    a.slot = (uint16_t)i;
+    a.high = strcmp(st, "high") == 0;
+    a.low = strcmp(st, "low") == 0;
+    a.tempC = s.currentTempC;
+    a.thresholdC = a.high ? s.maxWarnC : s.minWarnC;
+    if (a.high || a.low) a.name = s.name;
+    out.push_back(a);
+  }
+  unlock();
 }
 
 void SensorManager::serializeSensorsAndGroups(JsonObject root) const {

@@ -210,6 +210,10 @@ body {
   align-items: center;
 }
 
+.alert-banner .banner-btn {
+  margin-left: auto;
+}
+
 /* --- Layout Container --- */
 .container {
   max-width: 96rem;
@@ -1033,3 +1037,48 @@ html[data-theme="light"] .badge-warn-low { color: #0e7490; }
   opacity: 0.3;
   cursor: default;
 }
+
+/* Fehlerübersicht */
+.nav-tab { position: relative; }
+.nav-badge {
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--warning);
+  color: #111;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.15rem;
+  text-align: center;
+}
+.nav-badge.nav-badge-active { background: #ef4444; color: #fff; }
+.alarm-outputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.2rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.85rem;
+}
+.alarm-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-muted);
+}
+.alarm-lamp-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--border);
+}
+.alarm-lamp.on { color: var(--text); }
+.alarm-lamp.on.lamp-high .alarm-lamp-dot { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+.alarm-lamp.on.lamp-low .alarm-lamp-dot { background: #3b82f6; box-shadow: 0 0 8px #3b82f6; }
+#alarm-table tr.row-acked td { opacity: 0.55; }
+
+/* Schalter-Eingänge in der Übersicht */
+.kpi-switch .switch-state { color: var(--text-muted); }
+.kpi-switch.switch-on .switch-state { color: var(--sensor-color); }
+.kpi-switch:not(.switch-on) { opacity: 0.75; }
