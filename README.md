@@ -1,5 +1,7 @@
 # 🌡️ TempÜbersicht
 
+Das hier ist ein kleines Temperaturübersichtsprogram speziell für meinen Vater designed. Die Fuktionen wurden selbst konzipiert. Der Rest ist komplett vibecoded, aber gut getestet. 
+
 Temperatur-Datenlogger für beliebig viele **DS18B20**-Fühler auf dem **Olimex ESP32-POE-ISO**.
 Die Messwerte werden dauerhaft auf einer **microSD-Karte** gespeichert und über eine Weboberfläche im
 Heimnetz angezeigt – ganz ohne Cloud, App oder Internet.
