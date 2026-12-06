@@ -34,6 +34,7 @@ struct SensorInfo {
   String name;             // Frei wählbarer Anzeigename
   String color;            // Hex-Farbe "#3b82f6"
   float offsetC = 0.0f;    // Kalibrier-Offset
+  int16_t sortOrder = 0;   // Anzeigereihenfolge (kleiner = weiter vorn)
 
   // Mehrfach-Gruppen / Tags
   uint16_t groupIds[MAX_GROUPS_PER_SENSOR] = {0};
@@ -91,8 +92,14 @@ public:
   bool deleteOfflineSensor(uint16_t slot);
 
   // Gruppen CRUD
-  int createOrUpdateGroup(int existingId, const String& name, const String& color, int16_t sortOrder);
+  // sortOrder < 0: bei neuer Gruppe ans Ende, bei bestehender Gruppe unverändert lassen
+  int createOrUpdateGroup(int existingId, const String& name, const String& color, int16_t sortOrder = -1);
   bool deleteGroup(uint16_t groupId);
+
+  // Reihenfolge setzen (Drag & Drop): Liste von Sensor-Slots bzw. Gruppen-IDs, vorderste zuerst.
+  // Nicht genannte Einträge werden hinten angehängt (in bisheriger Reihenfolge).
+  bool reorderSensors(const uint16_t* slots, size_t count);
+  bool reorderGroups(const uint16_t* ids, size_t count);
 
   // ΔT-Paare CRUD (Rückgabe: ID oder -1 bei Fehler)
   int createOrUpdatePair(int existingId, const String& name,

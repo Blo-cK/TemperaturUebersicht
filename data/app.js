@@ -39,6 +39,7 @@ const App = (() => {
 
     // Einstellungs-Seite Signatur (verhindert Überschreiben beim Tippen!)
     settingsStructSig: '',
+    pendingOrder: { sensors: null, groups: null }, // per ▲▼ gesetzt, vom Gerät noch nicht bestätigt
     dirtySensorSlots: new Set(), // Sensor-Karten mit ungespeicherten Änderungen
     sensorEditSeq: {},           // Änderungszähler je Sensor-Slot (für Auto-Speichern)
     storageFormLoaded: false,
@@ -743,7 +744,8 @@ const App = (() => {
       const data = await r.json();
 
       state.sensors = data.sensors || [];
-      state.groups = (data.groups || []).slice().sort((a, b) => (a.sortOrder - b.sortOrder) || (a.id - b.id));
+      state.groups = data.groups || [];
+      applyOrdering();
       state.pairs = (data.pairs || []).slice().sort((a, b) => a.id - b.id);
       state.network = data.network || {};
       state.storage = data.storage || {};
@@ -781,6 +783,26 @@ const App = (() => {
     } catch (err) {
       const hdr = document.getElementById('hdr-status');
       if (hdr) hdr.textContent = 'Verbindung getrennt – versuche erneut…';
+    }
+  }
+
+  // Einheitliche Reihenfolge für alle Ansichten: Sensoren und Gruppen nach sortOrder,
+  // die Gruppen-Tags eines Sensors in Gruppenreihenfolge.
+  function applyOrdering() {
+    const po = state.pendingOrder;
+    if (po.sensors) {
+      const pos = new Map(po.sensors.map((slot, i) => [slot, i]));
+      for (const s of state.sensors) if (pos.has(s.slot)) s.sortOrder = pos.get(s.slot);
+    }
+    if (po.groups) {
+      const pos = new Map(po.groups.map((id, i) => [id, i]));
+      for (const g of state.groups) if (pos.has(g.id)) g.sortOrder = pos.get(g.id);
+    }
+    state.sensors.sort((a, b) => ((a.sortOrder ?? a.slot) - (b.sortOrder ?? b.slot)) || (a.slot - b.slot));
+    state.groups.sort((a, b) => ((a.sortOrder ?? 0) - (b.sortOrder ?? 0)) || (a.id - b.id));
+    const gIdx = new Map(state.groups.map((g, i) => [g.id, i]));
+    for (const s of state.sensors) {
+      if (s.groupIds) s.groupIds.sort((a, b) => (gIdx.get(a) ?? 1e9) - (gIdx.get(b) ?? 1e9));
     }
   }
 
@@ -1798,8 +1820,9 @@ const App = (() => {
       if (state.groups.length === 0) {
         grpList.innerHTML = `<div class="muted text-sm">Noch keine Gruppen erstellt.</div>`;
       } else {
-        grpList.innerHTML = state.groups.map(g => `
-          <div class="grp-row">
+        grpList.innerHTML = state.groups.map((g, i) => `
+          <div class="grp-row" id="grp-row-${g.id}">
+            ${moveButtonsHtml('groups', g.id, i, state.groups.length)}
             <div class="inline-form" style="flex:1">
               <input type="color" id="edit-gcol-${g.id}" value="${escHtml(g.color)}" class="color-picker"
                      title="Gruppenfarbe – wird sofort gespeichert" onchange="App.saveGroup(${g.id})" />
@@ -1882,7 +1905,7 @@ const App = (() => {
       if (state.sensors.length === 0) {
         senList.innerHTML = `<div class="muted text-sm">Noch keine Sensoren erkannt.</div>`;
       } else {
-        senList.innerHTML = state.sensors.map(s => {
+        senList.innerHTML = state.sensors.map((s, idx) => {
           const grpChips = state.groups.map(g => {
             const active = (s.groupIds || []).includes(g.id);
             return `<label class="chip chip-tag ${active ? 'on' : ''}" style="--chip-color:${escHtml(g.color)}">
@@ -1895,7 +1918,8 @@ const App = (() => {
 
           return `<div class="sensor-cfg-card ${s.warming ? 'warming-highlight' : ''}" id="scfg-card-${s.slot}">
             <div class="sensor-cfg-top">
-              <div>
+              <div class="scfg-title">
+                ${moveButtonsHtml('sensors', s.slot, idx, state.sensors.length)}
                 <strong>Slot #${s.slot + 1}</strong> · <code class="muted">${escHtml(s.id)}</code>
                 &nbsp;·&nbsp; Aktuell: <strong id="scfg-live-${s.slot}">${s.online ? fmtTemp(s.tempC) : 'offline'}</strong>
                 <span id="scfg-warm-${s.slot}" class="tag-badge badge-warm ${s.warming ? '' : 'hidden'}">🔥 Erwärmt sich</span>
@@ -1947,6 +1971,58 @@ const App = (() => {
       }
       restoreDirtySensorCards(senList, pending);
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // Reihenfolge per ▲▼-Buttons
+  // --------------------------------------------------------------------------
+  function moveButtonsHtml(kind, id, index, count) {
+    return `<span class="move-btns">
+      <button type="button" class="move-btn" title="Nach oben" ${index === 0 ? 'disabled' : ''}
+              onclick="App.moveItem('${kind}', ${id}, -1, this)">▲</button>
+      <button type="button" class="move-btn" title="Nach unten" ${index === count - 1 ? 'disabled' : ''}
+              onclick="App.moveItem('${kind}', ${id}, 1, this)">▼</button>
+    </span>`;
+  }
+
+  function moveItem(kind, id, dir, btn) {
+    const list = kind === 'sensors' ? state.sensors.map(s => s.slot) : state.groups.map(g => g.id);
+    const i = list.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+
+    // Das verschobene Element bleibt an derselben Bildschirmposition, die Liste läuft darunter weg
+    const elId = kind === 'sensors' ? `scfg-card-${id}` : `grp-row-${id}`;
+    const topBefore = document.getElementById(elId)?.getBoundingClientRect().top;
+    saveOrder(kind, list);
+    const el = document.getElementById(elId);
+    if (el && topBefore !== undefined) window.scrollBy(0, el.getBoundingClientRect().top - topBefore);
+    // Fokus auf denselben Button legen, damit man mehrfach hintereinander klicken kann
+    const sel = `#${elId} .move-btn[title="${btn?.title}"]`;
+    const again = document.querySelector(sel);
+    if (again && !again.disabled) again.focus();
+  }
+
+  async function saveOrder(kind, order) {
+    state.pendingOrder[kind] = order;
+    applyOrdering();
+    renderOverviewKpisAndFilters();
+    renderSettingsLive();
+    try {
+      const r = await fetch(kind === 'sensors' ? '/api/sensor' : '/api/group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reorder', order })
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+    } catch (_) {
+      toast('Reihenfolge konnte nicht gespeichert werden.');
+    }
+    // Nur zurücksetzen, wenn inzwischen nicht schon erneut verschoben wurde
+    if (state.pendingOrder[kind] === order) state.pendingOrder[kind] = null;
+    await fetchState();
+    redrawMainChart();
   }
 
   function snapshotDirtySensorCards(senList) {
@@ -2010,7 +2086,7 @@ const App = (() => {
     const r = await fetch('/api/group', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'save', id: existingId, name, color: colEl?.value || '#10b981', sortOrder: 0 })
+      body: JSON.stringify({ action: 'save', id: existingId, name, color: colEl?.value || '#10b981' })
     });
     if (r.ok) {
       if (existingId === 0 && nameEl) nameEl.value = '';
@@ -2496,6 +2572,7 @@ const App = (() => {
     exportCanvasPng,
     saveGroup,
     saveGroupLive,
+    moveItem,
     savePairLive,
     deleteGroup,
     togglePairCurve,

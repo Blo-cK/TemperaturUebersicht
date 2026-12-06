@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <SD_MMC.h>
 #include <math.h>
+#include <algorithm>
 #include "OneWireNg_CurrentPlatform.h"
 #include "drivers/DSTherm.h"
 #include "utils/Placeholder.h"
@@ -106,6 +107,11 @@ int SensorManager::findOrCreateSensorSlot(const uint8_t rom[8]) {
       s.addressHex = romToHex(rom);
       s.name = String("Sensor ") + String(i + 1);
       s.color = defaultPaletteColor(i);
+      int16_t maxOrder = -1;
+      for (size_t k = 0; k < MAX_SENSORS; k++) {
+        if (k != i && _sensors[k].used && _sensors[k].sortOrder > maxOrder) maxOrder = _sensors[k].sortOrder;
+      }
+      s.sortOrder = maxOrder + 1;
       Serial.printf("[1-Wire] Neuer Sensor registriert -> Slot #%u (%s)\n",
                     (unsigned)i, s.addressHex.c_str());
       return (int)i;
@@ -336,12 +342,19 @@ int SensorManager::createOrUpdateGroup(int existingId, const String& rawName, co
       if (_groups[i].used && _groups[i].id == (uint16_t)existingId) {
         _groups[i].name = name;
         if (!color.isEmpty()) _groups[i].color = color;
-        _groups[i].sortOrder = sortOrder;
+        if (sortOrder >= 0) _groups[i].sortOrder = sortOrder;
         resultId = existingId;
         break;
       }
     }
   } else {
+    if (sortOrder < 0) {
+      int16_t maxOrder = -1;
+      for (size_t i = 0; i < MAX_GROUPS; i++) {
+        if (_groups[i].used && _groups[i].sortOrder > maxOrder) maxOrder = _groups[i].sortOrder;
+      }
+      sortOrder = maxOrder + 1;
+    }
     for (size_t i = 0; i < MAX_GROUPS; i++) {
       if (!_groups[i].used) {
         _groups[i].used = true;
@@ -358,6 +371,60 @@ int SensorManager::createOrUpdateGroup(int existingId, const String& rawName, co
 
   if (resultId > 0) saveConfig();
   return resultId;
+}
+
+bool SensorManager::reorderSensors(const uint16_t* slots, size_t count) {
+  lock();
+  // Bisherige Reihenfolge als Fallback für nicht genannte Sensoren
+  uint16_t order[MAX_SENSORS];
+  size_t n = 0;
+  for (size_t i = 0; i < MAX_SENSORS; i++) if (_sensors[i].used) order[n++] = (uint16_t)i;
+  std::sort(order, order + n, [this](uint16_t a, uint16_t b) {
+    if (_sensors[a].sortOrder != _sensors[b].sortOrder) return _sensors[a].sortOrder < _sensors[b].sortOrder;
+    return a < b;
+  });
+
+  bool assigned[MAX_SENSORS] = {false};
+  int16_t pos = 0;
+  for (size_t k = 0; k < count; k++) {
+    uint16_t slot = slots[k];
+    if (slot >= MAX_SENSORS || !_sensors[slot].used || assigned[slot]) continue;
+    _sensors[slot].sortOrder = pos++;
+    assigned[slot] = true;
+  }
+  for (size_t k = 0; k < n; k++) {
+    if (!assigned[order[k]]) _sensors[order[k]].sortOrder = pos++;
+  }
+  unlock();
+  return saveConfig();
+}
+
+bool SensorManager::reorderGroups(const uint16_t* ids, size_t count) {
+  lock();
+  size_t order[MAX_GROUPS];
+  size_t n = 0;
+  for (size_t i = 0; i < MAX_GROUPS; i++) if (_groups[i].used) order[n++] = i;
+  std::sort(order, order + n, [this](size_t a, size_t b) {
+    if (_groups[a].sortOrder != _groups[b].sortOrder) return _groups[a].sortOrder < _groups[b].sortOrder;
+    return _groups[a].id < _groups[b].id;
+  });
+
+  bool assigned[MAX_GROUPS] = {false};
+  int16_t pos = 0;
+  for (size_t k = 0; k < count; k++) {
+    for (size_t i = 0; i < MAX_GROUPS; i++) {
+      if (_groups[i].used && _groups[i].id == ids[k] && !assigned[i]) {
+        _groups[i].sortOrder = pos++;
+        assigned[i] = true;
+        break;
+      }
+    }
+  }
+  for (size_t k = 0; k < n; k++) {
+    if (!assigned[order[k]]) _groups[order[k]].sortOrder = pos++;
+  }
+  unlock();
+  return saveConfig();
 }
 
 bool SensorManager::pairOperandExists(PairKind kind, uint16_t id) const {
@@ -503,6 +570,7 @@ void SensorManager::serializeSensorsAndGroups(JsonObject root) const {
     o["id"] = s.addressHex;
     o["name"] = s.name;
     o["color"] = s.color;
+    o["sortOrder"] = s.sortOrder;
     o["offsetC"] = serialized(String(s.offsetC, 2));
     o["online"] = s.online;
     if (!isnan(s.currentTempC)) {
@@ -572,6 +640,7 @@ bool SensorManager::saveConfig() {
     o["name"] = s.name;
     o["color"] = s.color;
     o["offsetC"] = s.offsetC;
+    o["sortOrder"] = s.sortOrder;
     o["hasMinWarn"] = s.hasMinWarn;
     o["minWarnC"] = s.minWarnC;
     o["hasMaxWarn"] = s.hasMaxWarn;
@@ -670,6 +739,7 @@ bool SensorManager::loadConfig() {
     s.name = o["name"] | fallbackName;
     s.color = o["color"] | String(defaultPaletteColor(slot));
     s.offsetC = o["offsetC"] | 0.0f;
+    s.sortOrder = o["sortOrder"] | (int16_t)slot;  // ältere Konfiguration: nach Slot
     s.hasMinWarn = o["hasMinWarn"] | false;
     s.minWarnC = o["minWarnC"] | 5.0f;
     s.hasMaxWarn = o["hasMaxWarn"] | false;

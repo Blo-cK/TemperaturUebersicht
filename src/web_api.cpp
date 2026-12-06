@@ -524,6 +524,18 @@ void WebApi::handlePostSensor() {
   String action = doc["action"] | "save";
   uint16_t slot = doc["slot"] | 65535;
 
+  if (action == "reorder") {
+    uint16_t slots[MAX_SENSORS];
+    size_t n = 0;
+    for (JsonVariant v : doc["order"].as<JsonArray>()) {
+      if (n >= MAX_SENSORS) break;
+      slots[n++] = v.as<uint16_t>();
+    }
+    bool ok = sensorManager.reorderSensors(slots, n);
+    _server.send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":true,\"note\":\"Nicht gespeichert\"}");
+    return;
+  }
+
   if (action == "delete") {
     bool ok = sensorManager.deleteOfflineSensor(slot);
     _server.send(ok ? 200 : 400, "application/json",
@@ -570,11 +582,22 @@ void WebApi::handlePostGroup() {
     _server.send(ok ? 200 : 400, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
     return;
   }
+  if (action == "reorder") {
+    uint16_t ids[MAX_GROUPS];
+    size_t n = 0;
+    for (JsonVariant v : doc["order"].as<JsonArray>()) {
+      if (n >= MAX_GROUPS) break;
+      ids[n++] = v.as<uint16_t>();
+    }
+    bool ok = sensorManager.reorderGroups(ids, n);
+    _server.send(200, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":true,\"note\":\"Nicht gespeichert\"}");
+    return;
+  }
 
   int id = doc["id"] | 0;
   String name = doc["name"] | "";
   String color = doc["color"] | "";
-  int16_t sortOrder = doc["sortOrder"] | 0;
+  int16_t sortOrder = doc["sortOrder"] | (int16_t)-1;  // fehlt: Reihenfolge beibehalten
 
   int savedId = sensorManager.createOrUpdateGroup(id, name, color, sortOrder);
   if (savedId > 0) {

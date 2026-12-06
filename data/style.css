@@ -1002,3 +1002,34 @@ html[data-theme="light"] .badge-warn-low { color: #0e7490; }
   .container { padding: 0.8rem 0.75rem 2.5rem; }
   .chart-stage-lg { height: 18rem; }
 }
+
+/* Reihenfolge ändern (Einstellungen) */
+.move-btns {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.move-btn {
+  width: 1.6rem;
+  height: 0.95rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.55rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.move-btn:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+.move-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
