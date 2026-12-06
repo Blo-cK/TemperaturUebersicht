@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert
+
 #include "switch_inputs.h"
 #include <LittleFS.h>
 #include <SD_MMC.h>

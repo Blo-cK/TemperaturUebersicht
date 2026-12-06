@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert
+
 #include <Arduino.h>
 #include <LittleFS.h>
 #include "config.h"

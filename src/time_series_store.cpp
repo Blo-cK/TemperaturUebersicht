@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert
+
 #include "time_series_store.h"
 #include "sensor_manager.h"
 #include "json_file.h"

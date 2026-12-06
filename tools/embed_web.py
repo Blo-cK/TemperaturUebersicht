@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Robert
 # PlatformIO-Pre-Script:
 #  1. Packt die Web-Oberfläche (data/*.html|css|js) gzip-komprimiert in die Firmware
 #     (include/web_assets.h, wird automatisch erzeugt). Dadurch gibt es nur noch EINE

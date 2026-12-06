@@ -158,3 +158,19 @@ git push origin v1.2.0
 
 Die GitHub Action (`.github/workflows/release.yml`) baut dann die Firmware, legt ein Release mit
 `…-komplett.bin` und `…-update.bin` an und aktualisiert den Web-Installer auf GitHub Pages.
+
+## Lizenz
+
+Copyright (C) 2026 Robert
+
+Dieses Projekt ist freie Software: Sie können es unter den Bedingungen der
+**GNU General Public License**, wie von der Free Software Foundation veröffentlicht,
+weitergeben und/oder modifizieren – entweder gemäß Version 3 der Lizenz oder
+(nach Ihrer Wahl) jeder späteren Version (`GPL-3.0-or-later`).
+
+Wer die Firmware oder veränderte Fassungen davon weitergibt, muss den Quellcode
+ebenfalls unter der GPL zur Verfügung stellen. Der vollständige Lizenztext steht in
+[`LICENSE`](LICENSE).
+
+Verwendete Bibliotheken behalten ihre eigenen Lizenzen
+(ArduinoJson: MIT, OneWireNg: BSD-2-Clause, Arduino-ESP32: LGPL-2.1, ESP-IDF: Apache-2.0).

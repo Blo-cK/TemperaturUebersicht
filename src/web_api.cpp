@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert
+
 #include "web_api.h"
 #include "config.h"
 #include "network_manager.h"
