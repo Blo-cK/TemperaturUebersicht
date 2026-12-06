@@ -60,7 +60,7 @@ jobs:
             0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
             0x10000 $B/firmware.bin
           cp $B/firmware.bin "dist/tempuebersicht-${FW_VERSION}-update.bin"
-          cp installer/index.html site/
+          cp installer/*.html site/
           cp "dist/tempuebersicht-${FW_VERSION}-komplett.bin" site/firmware.bin
           cat > site/manifest.json <<EOF
           {

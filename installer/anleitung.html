@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TempÜbersicht – Anleitung</title>
+  <meta name="description" content="Aufbau, Verkabelung und Bedienung des TempÜbersicht-Temperaturloggers für das Olimex ESP32-POE-ISO." />
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface-2: #f1f4f9;
+      --border: #e2e7f0;
+      --text: #172033;
+      --muted: #5b6678;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.09);
+      --red: #dc2626;
+      --blue: #2563eb;
+      --green: #059669;
+      --amber: #d97706;
+      --violet: #7c3aed;
+      --wire-power: #dc2626;
+      --wire-gnd: #1f2937;
+      --wire-data: #ca8a04;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+      --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111a2e;
+        --surface-2: #16213a;
+        --border: #22304b;
+        --text: #e5eaf3;
+        --muted: #94a3b8;
+        --accent: #60a5fa;
+        --accent-soft: rgba(96, 165, 250, 0.12);
+        --red: #f87171;
+        --blue: #60a5fa;
+        --green: #34d399;
+        --amber: #fbbf24;
+        --violet: #a78bfa;
+        --wire-power: #f87171;
+        --wire-gnd: #cbd5e1;
+        --wire-data: #facc15;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+    body {
+      margin: 0;
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+    /* ---------- Kopfbereich ---------- */
+    .hero {
+      background:
+        radial-gradient(1200px 400px at 10% -10%, rgba(37, 99, 235, 0.22), transparent 60%),
+        radial-gradient(900px 380px at 100% 0%, rgba(5, 150, 105, 0.16), transparent 60%),
+        var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-inner { max-width: 72rem; margin: 0 auto; padding: 3.2rem 1.5rem 2.6rem; }
+    .hero h1 { font-size: clamp(2rem, 4.5vw, 2.9rem); line-height: 1.15; margin: 0 0 0.6rem; letter-spacing: -0.02em; }
+    .hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 46rem; margin: 0 0 1.6rem; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 0.45rem;
+      padding: 0.7rem 1.2rem; border-radius: 10px; font-weight: 650; text-decoration: none;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    @media (prefers-color-scheme: dark) { .btn.primary { color: #0b1120; } }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.8rem; margin-top: 2.2rem; }
+    .feature {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 0.9rem 1rem; box-shadow: var(--shadow);
+    }
+    .feature strong { display: block; margin-bottom: 0.15rem; }
+    .feature span { color: var(--muted); font-size: 0.92rem; }
+
+    /* ---------- Layout mit Inhaltsverzeichnis ---------- */
+    .layout { max-width: 72rem; margin: 0 auto; padding: 2rem 1.5rem 5rem; display: grid; grid-template-columns: 15rem 1fr; gap: 2.5rem; }
+    nav.toc { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow: auto; font-size: 0.93rem; }
+    nav.toc p { font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.75rem; color: var(--muted); margin: 0 0 0.6rem; }
+    nav.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+    nav.toc li { margin: 0; }
+    nav.toc a {
+      display: block; padding: 0.32rem 0.7rem; border-radius: 8px; color: var(--muted); text-decoration: none;
+      border-left: 2px solid transparent;
+    }
+    nav.toc a:hover { color: var(--text); background: var(--surface-2); }
+    nav.toc a.active { color: var(--accent); background: var(--accent-soft); border-left-color: var(--accent); font-weight: 600; }
+    nav.toc ol ol a { padding-left: 1.5rem; font-size: 0.88rem; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+      nav.toc ol ol { display: none; }
+    }
+
+    main section { margin-bottom: 3.2rem; }
+    h2 { font-size: 1.7rem; letter-spacing: -0.01em; margin: 0 0 0.4rem; display: flex; align-items: center; gap: 0.6rem; }
+    h2 .num {
+      display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 9px;
+      background: var(--accent-soft); color: var(--accent); font-size: 1rem; font-weight: 800; flex-shrink: 0;
+    }
+    h3 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+    h4 { font-size: 1rem; margin: 1.3rem 0 0.3rem; }
+    p.intro { color: var(--muted); margin-top: 0; font-size: 1.05rem; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 1.2rem 1.35rem; box-shadow: var(--shadow); margin: 1rem 0;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; }
+    .grid-2 > .card { margin: 0; }
+
+    .callout {
+      border-radius: 12px; padding: 0.9rem 1.1rem; margin: 1rem 0;
+      border: 1px solid var(--border); background: var(--surface-2);
+      display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: start;
+    }
+    .callout .ico { font-size: 1.25rem; line-height: 1.4; }
+    .callout p { margin: 0; }
+    .callout.warn { background: rgba(217, 119, 6, 0.1); border-color: rgba(217, 119, 6, 0.35); }
+    .callout.danger { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.32); }
+    .callout.tip { background: rgba(5, 150, 105, 0.08); border-color: rgba(5, 150, 105, 0.3); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); margin: 1rem 0; }
+    th, td { text-align: left; padding: 0.65rem 0.9rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    tr:last-child td { border-bottom: 0; }
+
+    code, kbd, .ui {
+      font-family: var(--mono); font-size: 0.86em; background: var(--surface-2);
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.05rem 0.38rem; white-space: nowrap;
+    }
+    .ui { font-family: inherit; font-weight: 600; font-size: 0.9em; }
+    kbd { box-shadow: inset 0 -1px 0 var(--border); }
+
+    .pin { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 650; white-space: nowrap; }
+    .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 1rem 0; }
+    ol.steps > li { counter-increment: step; position: relative; padding: 0 0 1rem 2.8rem; }
+    ol.steps > li::before {
+      content: counter(step); position: absolute; left: 0; top: 0.05rem;
+      width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center;
+      background: var(--accent); color: #fff; font-weight: 800; font-size: 0.9rem;
+    }
+    @media (prefers-color-scheme: dark) { ol.steps > li::before { color: #0b1120; } }
+    ol.steps > li:not(:last-child)::after {
+      content: ""; position: absolute; left: 0.92rem; top: 2.2rem; bottom: 0.2rem; width: 2px; background: var(--border);
+    }
+
+    figure { margin: 1.2rem 0; }
+    figure.diagram {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 1.2rem; box-shadow: var(--shadow); text-align: center;
+    }
+    figure.diagram svg { width: 100%; height: auto; max-width: 44rem; }
+    figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 0.6rem; }
+    svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text); }
+    svg .muted { fill: var(--muted); }
+    svg .stroke { stroke: var(--text); }
+    svg .board { fill: var(--surface-2); stroke: var(--border); }
+
+    .pill { display: inline-block; padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+    .pill.on { background: rgba(5, 150, 105, 0.15); color: var(--green); }
+    .pill.off { background: var(--surface-2); color: var(--muted); }
+    .pill.red { background: rgba(220, 38, 38, 0.14); color: var(--red); }
+    .pill.blue { background: rgba(37, 99, 235, 0.14); color: var(--blue); }
+    .pill.amber { background: rgba(217, 119, 6, 0.16); color: var(--amber); }
+
+    .checklist { list-style: none; padding: 0; margin: 0.5rem 0; }
+    .checklist li { padding: 0.25rem 0 0.25rem 1.7rem; position: relative; }
+    .checklist li::before { content: "✓"; position: absolute; left: 0.2rem; color: var(--green); font-weight: 800; }
+
+    footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+    footer .inner { max-width: 72rem; margin: 0 auto; padding: 1.5rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+
+    @media print {
+      nav.toc, .hero-actions { display: none; }
+      .layout { display: block; }
+      .card, .table-wrap, figure.diagram { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <h1>🌡️ TempÜbersicht – Anleitung</h1>
+    <p class="lead">Temperatur-Datenlogger für das Olimex ESP32-POE-ISO: beliebig viele Fühler, dauerhafte Aufzeichnung
+      auf microSD, Alarm mit LEDs und Pieper, Schalter-Eingänge – alles im Browser, ohne Cloud und ohne App.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="./">⚡ Software installieren</a>
+      <a class="btn" href="#verkabelung">🔌 Zur Verkabelung</a>
+      <a class="btn" href="https://github.com/Blo-cK/TemperaturUebersicht/releases" target="_blank" rel="noopener">⬇️ Updates</a>
+    </div>
+    <div class="features">
+      <div class="feature"><strong>📈 Live & Verlauf</strong><span>Kurven von 15 Minuten bis zu einem Jahr, mit Zoom</span></div>
+      <div class="feature"><strong>🚨 Alarm</strong><span>Warngrenzen je Fühler, LED, Pieper und Fehlerprotokoll</span></div>
+      <div class="feature"><strong>🔀 Schalter</strong><span>Zwei Ein/Aus-Eingänge als Spur im Diagramm</span></div>
+      <div class="feature"><strong>💾 Ohne Cloud</strong><span>Alle Daten bleiben auf der SD-Karte im Gerät</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="Inhalt">
+    <p>Inhalt</p>
+    <ol>
+      <li><a href="#einkauf">1 · Einkaufsliste</a></li>
+      <li><a href="#verkabelung">2 · Verkabelung</a>
+        <ol>
+          <li><a href="#pins">Anschlüsse auf einen Blick</a></li>
+          <li><a href="#fuehler">Temperaturfühler</a></li>
+          <li><a href="#leds">Alarm-LEDs</a></li>
+          <li><a href="#pieper">Pieper</a></li>
+          <li><a href="#taster">Stumm-Taster</a></li>
+          <li><a href="#schalter">Schalter-Eingänge</a></li>
+        </ol>
+      </li>
+      <li><a href="#installieren">3 · Installieren</a></li>
+      <li><a href="#oeffnen">4 · Weboberfläche öffnen</a></li>
+      <li><a href="#einrichten">5 · Einrichten</a></li>
+      <li><a href="#bedienung">6 · Bedienung</a>
+        <ol>
+          <li><a href="#uebersicht">Übersicht</a></li>
+          <li><a href="#gruppen-seite">Gruppen</a></li>
+          <li><a href="#auswertung">Auswertung & Export</a></li>
+          <li><a href="#fehlerseite">Fehler</a></li>
+        </ol>
+      </li>
+      <li><a href="#alarm">7 · So funktioniert der Alarm</a></li>
+      <li><a href="#speicher">8 · Speicher & SD-Karte</a></li>
+      <li><a href="#updates">9 · Updates</a></li>
+      <li><a href="#probleme">10 · Probleme lösen</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <!-- ============================================================ -->
+    <section id="einkauf">
+      <h2><span class="num">1</span>Einkaufsliste</h2>
+      <p class="intro">Für die reine Temperaturmessung reicht die linke Spalte. Alarm und Schalter sind optional und lassen sich jederzeit nachrüsten.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4 style="margin-top:0">Grundausstattung</h4>
+          <ul class="checklist">
+            <li><strong>Olimex ESP32-POE-ISO</strong> – das Board mit Netzwerkbuchse</li>
+            <li><strong>DS18B20-Temperaturfühler</strong> – am besten wasserdicht mit Kabel; beliebig viele</li>
+            <li><strong>Widerstand 4,7 kΩ</strong> – einmal, nicht pro Fühler</li>
+            <li><strong>microSD-Karte</strong> ab 1 GB, <strong>FAT32</strong>-formatiert</li>
+            <li><strong>Strom + Netzwerk:</strong> PoE-Switch/-Injektor (ein Kabel für alles) oder USB-Netzteil + LAN-Kabel</li>
+            <li><strong>USB-Datenkabel</strong> für die Erstinstallation</li>
+            <li>Klemmen (z. B. Wago) zum Verbinden der Fühlerkabel</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4 style="margin-top:0">Optional: Alarm & Schalter</h4>
+          <ul class="checklist">
+            <li><strong>LED rot</strong> + Widerstand <strong>220 Ω</strong> – „zu warm“</li>
+            <li><strong>LED blau</strong> + Widerstand <strong>100 Ω</strong> – „zu kalt“</li>
+            <li><strong>Aktiver Summer</strong> (Signalgeber mit eingebautem Ton, 3–5 V)</li>
+            <li><strong>NPN-Transistor</strong> PN2222 / BC547 + Widerstand <strong>1 kΩ</strong></li>
+            <li>Diode 1N4007 oder 1N4148 (für magnetische Summer)</li>
+            <li><strong>Taster</strong> zum Stummschalten des Piepers</li>
+            <li>Bis zu <strong>2 Schiebeschalter</strong> für die Schalter-Eingänge</li>
+            <li>Breadboard und Dupont-Kabel (Buchse–Stecker)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout tip"><span class="ico">💡</span>
+        <p>Ein typisches Arduino-Starterset (Breadboard, LEDs, Widerstände, PN2222, aktiver Summer, Taster, Schiebeschalter) enthält alles für den optionalen Teil.
+           Nimm aus dem Set den <strong>aktiven</strong> Signalgeber – der passive gibt an diesem Anschluss nur ein Knacken von sich.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="verkabelung">
+      <h2><span class="num">2</span>Verkabelung</h2>
+      <p class="intro">Alles wird mit 3,3 V betrieben – das Board liefert die Spannung selbst, ein zusätzliches Netzteil ist nicht nötig.</p>
+
+      <div class="callout danger"><span class="ico">⚠️</span>
+        <p><strong>Vor dem Stecken das Board stromlos machen</strong> (USB und PoE-Kabel ab). Niemals 5 V an einen der Signal-Pins legen
+           und nie +3,3 V direkt mit GND verbinden.</p>
+      </div>
+
+      <h3 id="pins">Anschlüsse auf einen Blick</h3>
+      <p>Fühler, LEDs und Pieper kommen an die 10-polige <strong>UEXT-Buchse</strong>. Schalter und Stumm-Taster kommen an die
+         Pins <strong>GPIO32, GPIO33 und GPIO34</strong> der seitlichen Stiftleiste – die GPIO-Nummern stehen auf der Platine.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 300" role="img" aria-label="Belegung der UEXT-Buchse">
+          <defs>
+            <style>
+              .pinbox { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+              .lbl { font-size: 13px; font-weight: 600; }
+              .sub { font-size: 11.5px; }
+            </style>
+          </defs>
+          <text x="320" y="24" text-anchor="middle" class="lbl">UEXT-Buchse (Draufsicht, Pin 1 = eckiges Lötpad / Dreieck)</text>
+          <rect x="210" y="70" width="220" height="104" rx="10" class="board" stroke-width="1.5" />
+          <!-- obere Reihe: 1 3 5 7 9 -->
+          <g>
+            <rect x="222" y="82" width="32" height="32" rx="4" fill="var(--wire-power)" opacity="0.9" />
+            <rect x="264" y="82" width="32" height="32" rx="4" fill="var(--wire-data)" opacity="0.9" />
+            <rect x="306" y="82" width="32" height="32" rx="4" fill="var(--violet)" opacity="0.9" />
+            <rect x="348" y="82" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
+            <rect x="390" y="82" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
+            <text x="238" y="103" text-anchor="middle" class="lbl" style="fill:#fff">1</text>
+            <text x="280" y="103" text-anchor="middle" class="lbl" style="fill:#111">3</text>
+            <text x="322" y="103" text-anchor="middle" class="lbl" style="fill:#fff">5</text>
+            <text x="364" y="103" text-anchor="middle" class="lbl muted">7</text>
+            <text x="406" y="103" text-anchor="middle" class="lbl muted">9</text>
+          </g>
+          <!-- untere Reihe: 2 4 6 8 10 -->
+          <g>
+            <rect x="222" y="130" width="32" height="32" rx="4" fill="var(--wire-gnd)" />
+            <rect x="264" y="130" width="32" height="32" rx="4" class="pinbox" />
+            <rect x="306" y="130" width="32" height="32" rx="4" fill="var(--red)" opacity="0.9" />
+            <rect x="348" y="130" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
+            <rect x="390" y="130" width="32" height="32" rx="4" fill="var(--blue)" opacity="0.9" />
+            <text x="238" y="151" text-anchor="middle" class="lbl" style="fill:var(--bg)">2</text>
+            <text x="280" y="151" text-anchor="middle" class="lbl muted">4</text>
+            <text x="322" y="151" text-anchor="middle" class="lbl" style="fill:#fff">6</text>
+            <text x="364" y="151" text-anchor="middle" class="lbl muted">8</text>
+            <text x="406" y="151" text-anchor="middle" class="lbl" style="fill:#fff">10</text>
+          </g>
+          <!-- Beschriftungen oben -->
+          <line x1="238" y1="82" x2="120" y2="48" stroke="var(--wire-power)" stroke-width="1.5" />
+          <text x="116" y="44" text-anchor="end" class="lbl">1 · +3,3 V</text>
+          <text x="116" y="59" text-anchor="end" class="sub muted">Fühler rot, 4,7 kΩ, Summer +</text>
+          <line x1="280" y1="82" x2="250" y2="40" stroke="var(--wire-data)" stroke-width="1.5" />
+          <text x="250" y="36" text-anchor="middle" class="sub">3 · GPIO4 – Fühler Daten</text>
+          <line x1="322" y1="82" x2="420" y2="46" stroke="var(--violet)" stroke-width="1.5" />
+          <text x="424" y="44" class="lbl">5 · GPIO16</text>
+          <text x="424" y="59" class="sub muted">Pieper (über Transistor)</text>
+          <!-- Beschriftungen unten -->
+          <line x1="238" y1="162" x2="120" y2="210" stroke="var(--wire-gnd)" stroke-width="1.5" />
+          <text x="116" y="214" text-anchor="end" class="lbl">2 · GND (Masse)</text>
+          <text x="116" y="229" text-anchor="end" class="sub muted">alle Minus-/GND-Leitungen</text>
+          <line x1="322" y1="162" x2="300" y2="246" stroke="var(--red)" stroke-width="1.5" />
+          <text x="300" y="262" text-anchor="middle" class="lbl">6 · GPIO13</text>
+          <text x="300" y="277" text-anchor="middle" class="sub muted">LED rot „zu warm“</text>
+          <line x1="406" y1="162" x2="470" y2="210" stroke="var(--blue)" stroke-width="1.5" />
+          <text x="474" y="214" class="lbl">10 · GPIO5</text>
+          <text x="474" y="229" class="sub muted">LED blau „zu kalt“</text>
+          <text x="520" y="120" class="sub muted">7 · 8 · 9 gestrichelt:</text>
+          <text x="520" y="135" class="sub muted">SD-Karte – frei lassen!</text>
+        </svg>
+        <figcaption>Farbige Pins sind belegt, gestrichelte gehören zur SD-Karte und bleiben frei. Pin 4 wird nicht benutzt.</figcaption>
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Anschluss</th><th>Pin</th><th>Wofür</th></tr></thead>
+          <tbody>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--wire-power)"></span>+3,3 V</span></td><td>UEXT 1</td><td>Fühler (rote Ader), 4,7-kΩ-Widerstand, Summer +</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--wire-gnd)"></span>GND</span></td><td>UEXT 2</td><td>Fühler (schwarze Ader), LEDs, Transistor, Schalter, Taster</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--wire-data)"></span>GPIO4</span></td><td>UEXT 3</td><td>Fühler Daten (gelbe Ader)</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--violet)"></span>GPIO16</span></td><td>UEXT 5</td><td>Pieper (über Transistor)</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--red)"></span>GPIO13</span></td><td>UEXT 6</td><td>LED rot – zu warm</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--blue)"></span>GPIO5</span></td><td>UEXT 10</td><td>LED blau – zu kalt</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--amber)"></span>GPIO32</span></td><td>Stiftleiste</td><td>Schalter 1</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--violet)"></span>GPIO33</span></td><td>Stiftleiste</td><td>Schalter 2</td></tr>
+            <tr><td><span class="pin"><span class="dot" style="background:var(--green)"></span>GPIO34</span></td><td>Stiftleiste</td><td>Stumm-Taster (parallel zum Taster BUT1 auf dem Board)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ---------- Fühler ---------- -->
+      <h3 id="fuehler">🌡️ Temperaturfühler (DS18B20)</h3>
+      <p>Alle Fühler hängen <strong>parallel</strong> an denselben drei Leitungen: rot an rot, schwarz an schwarz, gelb an gelb.
+         Jeder Fühler hat eine eigene, eindeutige Kennung – das Gerät erkennt neue Fühler automatisch, auch im laufenden Betrieb.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 250" role="img" aria-label="Schaltplan der Temperaturfühler">
+          <text x="40" y="58" class="lbl" style="font-size:13px;font-weight:600">UEXT 1 · +3,3 V</text>
+          <text x="40" y="128" class="lbl" style="font-size:13px;font-weight:600">UEXT 3 · GPIO4</text>
+          <text x="40" y="198" class="lbl" style="font-size:13px;font-weight:600">UEXT 2 · GND</text>
+          <line x1="160" y1="54" x2="600" y2="54" stroke="var(--wire-power)" stroke-width="3" stroke-linecap="round" />
+          <line x1="160" y1="124" x2="600" y2="124" stroke="var(--wire-data)" stroke-width="3" stroke-linecap="round" />
+          <line x1="160" y1="194" x2="600" y2="194" stroke="var(--wire-gnd)" stroke-width="3" stroke-linecap="round" />
+          <!-- Pull-up -->
+          <line x1="200" y1="54" x2="200" y2="72" stroke="var(--text)" stroke-width="2" />
+          <rect x="190" y="72" width="20" height="34" rx="3" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <line x1="200" y1="106" x2="200" y2="124" stroke="var(--text)" stroke-width="2" />
+          <circle cx="200" cy="54" r="4" fill="var(--text)" /><circle cx="200" cy="124" r="4" fill="var(--text)" />
+          <text x="218" y="94" style="font-size:13px;font-weight:700">4,7 kΩ</text>
+          <text x="218" y="109" class="muted" style="font-size:11px">einmal für alle</text>
+          <!-- Fühler -->
+          <g>
+            <rect x="330" y="78" width="54" height="34" rx="8" fill="var(--surface-2)" stroke="var(--muted)" />
+            <text x="357" y="99" text-anchor="middle" style="font-size:11px;font-weight:700">Fühler 1</text>
+            <line x1="340" y1="112" x2="340" y2="194" stroke="var(--wire-gnd)" stroke-width="2" />
+            <line x1="357" y1="112" x2="357" y2="124" stroke="var(--wire-data)" stroke-width="2" />
+            <line x1="374" y1="78" x2="374" y2="54" stroke="var(--wire-power)" stroke-width="2" />
+            <circle cx="340" cy="194" r="3.5" fill="var(--text)" /><circle cx="357" cy="124" r="3.5" fill="var(--text)" /><circle cx="374" cy="54" r="3.5" fill="var(--text)" />
+          </g>
+          <g>
+            <rect x="450" y="78" width="54" height="34" rx="8" fill="var(--surface-2)" stroke="var(--muted)" />
+            <text x="477" y="99" text-anchor="middle" style="font-size:11px;font-weight:700">Fühler 2</text>
+            <line x1="460" y1="112" x2="460" y2="194" stroke="var(--wire-gnd)" stroke-width="2" />
+            <line x1="477" y1="112" x2="477" y2="124" stroke="var(--wire-data)" stroke-width="2" />
+            <line x1="494" y1="78" x2="494" y2="54" stroke="var(--wire-power)" stroke-width="2" />
+            <circle cx="460" cy="194" r="3.5" fill="var(--text)" /><circle cx="477" cy="124" r="3.5" fill="var(--text)" /><circle cx="494" cy="54" r="3.5" fill="var(--text)" />
+          </g>
+          <text x="560" y="100" class="muted" style="font-size:22px;font-weight:700">…</text>
+          <text x="320" y="232" text-anchor="middle" class="muted" style="font-size:12px">Ader rot = +3,3 V · gelb (manchmal weiß) = Daten · schwarz = GND</text>
+        </svg>
+        <figcaption>Der 4,7-kΩ-Widerstand gehört <strong>einmal</strong> zwischen +3,3 V und Daten – ohne ihn wird kein einziger Fühler gefunden.</figcaption>
+      </figure>
+
+      <div class="callout tip"><span class="ico">💡</span>
+        <p>Bei langen Kabeln (mehr als etwa 20 m insgesamt) oder sehr vielen Fühlern hilft ein kleinerer Widerstand, z. B. 2,2 kΩ.</p>
+      </div>
+
+      <!-- ---------- LEDs ---------- -->
+      <h3 id="leds">🔴🔵 Alarm-LEDs</h3>
+      <p>Die rote LED meldet „zu warm“ (Obergrenze überschritten), die blaue „zu kalt“ (Untergrenze unterschritten).
+         Jede LED bekommt ihren eigenen Vorwiderstand. Das <strong>lange Beinchen</strong> der LED ist Plus und zeigt zum Widerstand.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 200" role="img" aria-label="Schaltplan der Alarm-LEDs">
+          <g>
+            <text x="30" y="64" style="font-size:13px;font-weight:600">UEXT 6 · GPIO13</text>
+            <line x1="160" y1="60" x2="230" y2="60" stroke="var(--red)" stroke-width="2.5" />
+            <rect x="230" y="48" width="70" height="24" rx="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+            <text x="265" y="65" text-anchor="middle" style="font-size:12px;font-weight:700">220 Ω</text>
+            <line x1="300" y1="60" x2="360" y2="60" stroke="var(--text)" stroke-width="2" />
+            <polygon points="360,44 360,76 392,60" fill="var(--red)" stroke="var(--text)" stroke-width="2" />
+            <line x1="392" y1="44" x2="392" y2="76" stroke="var(--text)" stroke-width="2.5" />
+            <path d="M372 36 l10 -12 M382 38 l10 -12" stroke="var(--red)" stroke-width="2" />
+            <line x1="392" y1="60" x2="470" y2="60" stroke="var(--wire-gnd)" stroke-width="2.5" />
+            <text x="478" y="64" style="font-size:13px;font-weight:600">GND</text>
+            <text x="376" y="96" text-anchor="middle" class="muted" style="font-size:11px">LED rot</text>
+          </g>
+          <g>
+            <text x="30" y="144" style="font-size:13px;font-weight:600">UEXT 10 · GPIO5</text>
+            <line x1="160" y1="140" x2="230" y2="140" stroke="var(--blue)" stroke-width="2.5" />
+            <rect x="230" y="128" width="70" height="24" rx="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+            <text x="265" y="145" text-anchor="middle" style="font-size:12px;font-weight:700">100 Ω</text>
+            <line x1="300" y1="140" x2="360" y2="140" stroke="var(--text)" stroke-width="2" />
+            <polygon points="360,124 360,156 392,140" fill="var(--blue)" stroke="var(--text)" stroke-width="2" />
+            <line x1="392" y1="124" x2="392" y2="156" stroke="var(--text)" stroke-width="2.5" />
+            <path d="M372 116 l10 -12 M382 118 l10 -12" stroke="var(--blue)" stroke-width="2" />
+            <line x1="392" y1="140" x2="470" y2="140" stroke="var(--wire-gnd)" stroke-width="2.5" />
+            <text x="478" y="144" style="font-size:13px;font-weight:600">GND</text>
+            <text x="376" y="176" text-anchor="middle" class="muted" style="font-size:11px">LED blau</text>
+          </g>
+          <text x="580" y="100" text-anchor="middle" class="muted" style="font-size:11px">Strich = kurzes</text>
+          <text x="580" y="114" text-anchor="middle" class="muted" style="font-size:11px">Beinchen (−)</text>
+        </svg>
+        <figcaption>Blaue LEDs brauchen fast die vollen 3,3 V und bekommen deshalb den kleineren Widerstand. Leuchtet sie zu schwach, zwei 100-Ω-Widerstände nebeneinander stecken (= 50 Ω) – oder eine gelbe/grüne LED mit 220 Ω nehmen.</figcaption>
+      </figure>
+
+      <div class="callout"><span class="ico">ℹ️</span>
+        <p>Die blaue LED kann beim Einschalten des Geräts kurz glimmen. Das ist normal und harmlos.</p>
+      </div>
+
+      <!-- ---------- Pieper ---------- -->
+      <h3 id="pieper">🔔 Pieper (aktiver Summer)</h3>
+      <p>Ein Summer braucht mehr Strom, als ein Pin des Boards liefern darf. Deshalb schaltet ein kleiner Transistor den Summer –
+         der Pin gibt nur das Signal.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 300" role="img" aria-label="Schaltplan des Piepers mit Transistor">
+          <!-- 3,3 V -->
+          <text x="380" y="26" style="font-size:13px;font-weight:600">UEXT 1 · +3,3 V</text>
+          <line x1="360" y1="36" x2="360" y2="64" stroke="var(--wire-power)" stroke-width="2.5" />
+          <!-- Summer -->
+          <rect x="320" y="64" width="80" height="50" rx="25" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2" />
+          <text x="360" y="88" text-anchor="middle" style="font-size:12px;font-weight:700">Summer</text>
+          <text x="360" y="103" text-anchor="middle" class="muted" style="font-size:10.5px">aktiv</text>
+          <text x="340" y="60" style="font-size:13px;font-weight:800">+</text>
+          <text x="340" y="128" style="font-size:13px;font-weight:800">−</text>
+          <line x1="360" y1="114" x2="360" y2="160" stroke="var(--text)" stroke-width="2" />
+          <!-- Diode -->
+          <line x1="360" y1="74" x2="460" y2="74" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="4 3" />
+          <line x1="360" y1="140" x2="460" y2="140" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="4 3" />
+          <line x1="460" y1="74" x2="460" y2="92" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="4 3" />
+          <line x1="448" y1="92" x2="472" y2="92" stroke="var(--text)" stroke-width="2.5" />
+          <polygon points="448,118 472,118 460,94" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <line x1="460" y1="118" x2="460" y2="140" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="4 3" />
+          <text x="482" y="100" style="font-size:12px;font-weight:700">Diode (optional)</text>
+          <text x="482" y="115" class="muted" style="font-size:10.5px">Ring/Strich zu +3,3 V</text>
+          <!-- Transistor -->
+          <circle cx="360" cy="190" r="32" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <line x1="346" y1="172" x2="346" y2="208" stroke="var(--text)" stroke-width="3" />
+          <line x1="346" y1="180" x2="360" y2="160" stroke="var(--text)" stroke-width="2" />
+          <line x1="346" y1="200" x2="360" y2="220" stroke="var(--text)" stroke-width="2" />
+          <polygon points="352,214 360,220 359,210" fill="var(--text)" />
+          <line x1="360" y1="220" x2="360" y2="262" stroke="var(--wire-gnd)" stroke-width="2.5" />
+          <text x="372" y="160" style="font-size:12px;font-weight:700">C</text>
+          <text x="372" y="232" style="font-size:12px;font-weight:700">E</text>
+          <text x="330" y="186" text-anchor="end" style="font-size:12px;font-weight:700">B</text>
+          <text x="404" y="194" style="font-size:12px;font-weight:700">PN2222</text>
+          <text x="404" y="209" class="muted" style="font-size:10.5px">oder BC547</text>
+          <!-- Basis -->
+          <line x1="190" y1="190" x2="230" y2="190" stroke="var(--violet)" stroke-width="2.5" />
+          <rect x="230" y="178" width="66" height="24" rx="4" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <text x="263" y="195" text-anchor="middle" style="font-size:12px;font-weight:700">1 kΩ</text>
+          <line x1="296" y1="190" x2="346" y2="190" stroke="var(--text)" stroke-width="2" />
+          <text x="30" y="186" style="font-size:13px;font-weight:600">UEXT 5 · GPIO16</text>
+          <!-- GND -->
+          <line x1="340" y1="262" x2="380" y2="262" stroke="var(--wire-gnd)" stroke-width="2.5" />
+          <line x1="347" y1="270" x2="373" y2="270" stroke="var(--wire-gnd)" stroke-width="2.5" />
+          <line x1="354" y1="278" x2="366" y2="278" stroke="var(--wire-gnd)" stroke-width="2.5" />
+          <text x="392" y="274" style="font-size:13px;font-weight:600">UEXT 2 · GND</text>
+          <!-- Pinout -->
+          <g transform="translate(520 196)">
+            <path d="M0 0 h60 v26 a30 30 0 0 1 -60 0 z" fill="var(--surface-2)" stroke="var(--text)" stroke-width="1.5" transform="rotate(180 30 13)" />
+            <line x1="12" y1="26" x2="12" y2="62" stroke="var(--text)" stroke-width="2" />
+            <line x1="30" y1="26" x2="30" y2="62" stroke="var(--text)" stroke-width="2" />
+            <line x1="48" y1="26" x2="48" y2="62" stroke="var(--text)" stroke-width="2" />
+            <text x="12" y="78" text-anchor="middle" style="font-size:12px;font-weight:700">E</text>
+            <text x="30" y="78" text-anchor="middle" style="font-size:12px;font-weight:700">B</text>
+            <text x="48" y="78" text-anchor="middle" style="font-size:12px;font-weight:700">C</text>
+            <text x="30" y="-12" text-anchor="middle" class="muted" style="font-size:10.5px">flache Seite zu dir</text>
+          </g>
+        </svg>
+        <figcaption>PN2222: flache Seite zu dir, Beinchen nach unten → von links <strong>E – B – C</strong>.
+          E an GND, B über 1 kΩ an GPIO16, C an den Minuspol des Summers. Plus des Summers (längeres Beinchen bzw. „+“-Aufdruck) an +3,3 V.</figcaption>
+      </figure>
+
+      <div class="callout warn"><span class="ico">⚠️</span>
+        <p>Es muss ein <strong>aktiver</strong> Summer sein (mit eingebautem Tongenerator, oft mit Aufkleber und „+“-Markierung).
+           Ein passiver Summer gibt hier nur ein leises Knacken von sich. Die Diode wird nur bei magnetischen Summern gebraucht – sie schadet aber nie.</p>
+      </div>
+
+      <!-- ---------- Taster ---------- -->
+      <h3 id="taster">🔇 Stumm-Taster</h3>
+      <p>Auf dem Board sitzt bereits der Taster <strong>BUT1</strong>, der den Pieper stummschaltet. Ein externer Taster – z. B. ein großer Knopf
+         vorne am Gehäuse – wird einfach parallel dazu angeschlossen. Ein Widerstand ist nicht nötig, der sitzt schon auf dem Board.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 120" role="img" aria-label="Schaltplan Stumm-Taster">
+          <text x="40" y="64" style="font-size:13px;font-weight:600">GPIO34</text>
+          <line x1="110" y1="60" x2="270" y2="60" stroke="var(--green)" stroke-width="2.5" />
+          <circle cx="270" cy="60" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <circle cx="350" cy="60" r="4.5" fill="var(--surface)" stroke="var(--text)" stroke-width="2" />
+          <line x1="266" y1="44" x2="354" y2="44" stroke="var(--text)" stroke-width="2.5" />
+          <line x1="310" y1="44" x2="310" y2="26" stroke="var(--text)" stroke-width="2.5" />
+          <line x1="298" y1="26" x2="322" y2="26" stroke="var(--text)" stroke-width="2.5" />
+          <line x1="350" y1="60" x2="510" y2="60" stroke="var(--wire-gnd)" stroke-width="2.5" />
+          <text x="520" y="64" style="font-size:13px;font-weight:600">GND</text>
+          <text x="310" y="96" text-anchor="middle" class="muted" style="font-size:12px">Taster (Schließer) – zwei Beinchen, Richtung egal</text>
+        </svg>
+        <figcaption>Ein kurzer Druck schaltet den Pieper stumm. Die LEDs leuchten weiter.</figcaption>
+      </figure>
+
+      <div class="callout"><span class="ico">ℹ️</span>
+        <p>Nur <strong>GPIO34</strong> funktioniert ohne Widerstand. Die Pins 35, 36 und 39 haben keinen eingebauten Pull-up-Widerstand – ohne zusätzlichen Widerstand
+           würden dort zufällig „Tastendrücke“ erkannt.</p>
+      </div>
+
+      <!-- ---------- Schalter ---------- -->
+      <h3 id="schalter">🔀 Schalter-Eingänge</h3>
+      <p>Zwei Ein/Aus-Eingänge, z. B. für einen Schiebeschalter, einen Kontakt an einer Pumpe oder einen Türkontakt. Ihr Zustand wird in der Übersicht
+         als Kachel angezeigt und dauerhaft als farbige Spur unter dem Temperaturverlauf aufgezeichnet.</p>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 220" role="img" aria-label="Schaltplan Schiebeschalter">
+          <g>
+            <text x="30" y="40" style="font-size:13px;font-weight:700">Schalter 1</text>
+            <rect x="140" y="60" width="150" height="40" rx="6" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2" />
+            <rect x="152" y="68" width="56" height="24" rx="4" fill="var(--amber)" />
+            <text x="180" y="85" text-anchor="middle" style="font-size:11px;font-weight:800;fill:#111">EIN</text>
+            <line x1="160" y1="100" x2="160" y2="140" stroke="var(--wire-gnd)" stroke-width="2.5" />
+            <line x1="215" y1="100" x2="215" y2="170" stroke="var(--amber)" stroke-width="2.5" />
+            <line x1="270" y1="100" x2="270" y2="126" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 3" />
+            <text x="160" y="156" text-anchor="middle" style="font-size:12px;font-weight:700">GND</text>
+            <text x="215" y="188" text-anchor="middle" style="font-size:12px;font-weight:700">GPIO32</text>
+            <text x="270" y="142" text-anchor="middle" class="muted" style="font-size:11px">frei</text>
+            <text x="160" y="56" text-anchor="middle" class="muted" style="font-size:11px">A</text>
+            <text x="215" y="56" text-anchor="middle" class="muted" style="font-size:11px">Mitte</text>
+            <text x="270" y="56" text-anchor="middle" class="muted" style="font-size:11px">B</text>
+          </g>
+          <g>
+            <text x="350" y="40" style="font-size:13px;font-weight:700">Schalter 2</text>
+            <rect x="460" y="60" width="150" height="40" rx="6" fill="var(--surface-2)" stroke="var(--text)" stroke-width="2" />
+            <rect x="542" y="68" width="56" height="24" rx="4" fill="var(--muted)" opacity="0.6" />
+            <text x="570" y="85" text-anchor="middle" style="font-size:11px;font-weight:800">AUS</text>
+            <line x1="480" y1="100" x2="480" y2="140" stroke="var(--wire-gnd)" stroke-width="2.5" />
+            <line x1="535" y1="100" x2="535" y2="170" stroke="var(--violet)" stroke-width="2.5" />
+            <line x1="590" y1="100" x2="590" y2="126" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 3" />
+            <text x="480" y="156" text-anchor="middle" style="font-size:12px;font-weight:700">GND</text>
+            <text x="535" y="188" text-anchor="middle" style="font-size:12px;font-weight:700">GPIO33</text>
+            <text x="590" y="142" text-anchor="middle" class="muted" style="font-size:11px">frei</text>
+            <text x="480" y="56" text-anchor="middle" class="muted" style="font-size:11px">A</text>
+            <text x="535" y="56" text-anchor="middle" class="muted" style="font-size:11px">Mitte</text>
+            <text x="590" y="56" text-anchor="middle" class="muted" style="font-size:11px">B</text>
+          </g>
+          <text x="320" y="212" text-anchor="middle" class="muted" style="font-size:12px">Mittleres Beinchen an den GPIO, ein äußeres an GND, das andere bleibt frei</text>
+        </svg>
+        <figcaption>Schieber Richtung GND-Beinchen = <span class="pill on">EIN</span>, andere Richtung = <span class="pill off">AUS</span>.
+          Ist es genau andersherum, einfach das andere äußere Beinchen an GND nehmen.</figcaption>
+      </figure>
+
+      <div class="callout danger"><span class="ico">⚠️</span>
+        <p>Die Schalter brauchen <strong>keine</strong> Spannung – nur GND. Kein Beinchen an +3,3 V oder 5 V anschließen.
+           Auch ein einfacher Kontakt mit zwei Anschlüssen funktioniert: ein Anschluss an den GPIO, der andere an GND.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="installieren">
+      <h2><span class="num">3</span>Software installieren</h2>
+      <p class="intro">Komplett im Browser, ohne Programme – dauert etwa zwei Minuten.</p>
+      <ol class="steps">
+        <li><strong>Google Chrome</strong> oder <strong>Microsoft Edge</strong> am PC oder Laptop öffnen. Safari, Firefox und Handys gehen nicht.</li>
+        <li>Das Board mit einem <strong>USB-Datenkabel</strong> an den Computer anschließen. Manche Ladekabel übertragen keine Daten – dann wird das Board nicht gefunden.</li>
+        <li>Die <a href="./">Installationsseite</a> öffnen und auf <span class="ui">⚡ Jetzt installieren</span> klicken. Dort ist jedes (englische) Fenster Schritt für Schritt erklärt.</li>
+        <li>Nach <span class="ui">Installation complete!</span> das USB-Kabel abziehen und das Board an seinen Platz bringen.</li>
+      </ol>
+      <div class="callout"><span class="ico">🪟</span>
+        <p><strong>Windows findet das Board nicht?</strong> Dann fehlt der USB-Treiber:
+          <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" target="_blank" rel="noopener">CH340-Treiber</a> installieren und den Browser neu starten.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="oeffnen">
+      <h2><span class="num">4</span>Weboberfläche öffnen</h2>
+      <p class="intro">Board per LAN-Kabel mit Router oder PoE-Switch verbinden und etwa 15 Sekunden warten.</p>
+      <div class="card" style="text-align:center">
+        <div style="color:var(--muted);font-size:0.9rem">Im Browser – auch am Handy oder Tablet – aufrufen:</div>
+        <div style="font-size:1.6rem;font-weight:750;margin:0.3rem 0"><a href="http://tempuebersicht.local/">http://tempuebersicht.local/</a></div>
+      </div>
+      <p>Klappt die Adresse nicht (manche Android-Geräte, ältere Windows-Versionen), steht die IP-Adresse im Router:</p>
+      <ul>
+        <li><strong>FRITZ!Box:</strong> <a href="http://fritz.box" target="_blank" rel="noopener">fritz.box</a> → <em>Heimnetz → Netzwerk</em> → Eintrag <code>tempuebersicht</code> → die IP-Adresse (z. B. <code>192.168.178.50</code>) im Browser eingeben.</li>
+        <li>Tipp: Dort „Diesem Netzwerkgerät immer die gleiche IPv4-Adresse zuweisen“ anhaken – dann passt ein Lesezeichen dauerhaft.</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="einrichten">
+      <h2><span class="num">5</span>Einrichten</h2>
+      <p class="intro">Alles unter <span class="ui">Einstellungen</span>. Jede Änderung wird automatisch gespeichert – es gibt keinen Speichern-Knopf.</p>
+
+      <h3>Fühler zuordnen und benennen</h3>
+      <ol class="steps">
+        <li>Unter <span class="ui">Einstellungen</span> erscheinen alle gefundenen Fühler als Karten.</li>
+        <li>Einen Fühler <strong>in die Hand nehmen</strong>. Nach wenigen Sekunden leuchtet seine Karte mit <span class="pill amber">🔥 Erwärmt sich</span> auf – so weißt du, welcher es ist.</li>
+        <li>Namen eintippen (z. B. „Vorlauf“, „Rücklauf“, „Außen“) und eine Kurvenfarbe wählen.</li>
+      </ol>
+
+      <h3>Pro Fühler einstellbar</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Einstellung</th><th>Bedeutung</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Name & Farbe</strong></td><td>Wie der Fühler überall angezeigt wird.</td></tr>
+            <tr><td><strong>Reihenfolge ▲▼</strong></td><td>Verschiebt den Fühler um eine Position. Die Reihenfolge gilt auf allen Seiten – Kacheln, Filter, Tabellen, Auswahllisten.</td></tr>
+            <tr><td><strong>Warnung Untergrenze</strong></td><td>Haken setzen und Wert eintragen: darunter wird „zu kalt“ gemeldet.</td></tr>
+            <tr><td><strong>Warnung Obergrenze</strong></td><td>Haken setzen und Wert eintragen: darüber wird „zu warm“ gemeldet.</td></tr>
+            <tr><td><strong>Kalibrier-Offset</strong></td><td>Korrigiert einen Fühler, der dauerhaft etwas zu hoch oder zu niedrig misst (z. B. <code>-0,3</code>).</td></tr>
+            <tr><td><strong>Gruppen</strong></td><td>Auf die Gruppennamen tippen, um den Fühler zuzuordnen. Mehrere Gruppen gleichzeitig sind möglich.</td></tr>
+            <tr><td><strong>Ausblenden</strong></td><td>Fühler verschwindet aus Übersicht und Auswertung und löst keinen Alarm aus. Er misst trotzdem weiter.</td></tr>
+            <tr><td><strong>Entfernen</strong></td><td>Nur bei abgesteckten Fühlern. Die bisherigen Messwerte bleiben auf der SD-Karte.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Gruppen</h3>
+      <p>Unter <span class="ui">Gruppen / Tags verwalten</span> Gruppen anlegen, z. B. „Heizkreis“ oder „Speicher“. Gruppen haben eine eigene Farbe,
+         lassen sich mit ▲▼ sortieren und zeigen in der Übersicht ihren Mittelwert.</p>
+
+      <h3>Temperaturdifferenzen (ΔT-Paare)</h3>
+      <p>Zwei Fühler oder Gruppen-Mittelwerte wählen, z. B. <em>Vorlauf − Rücklauf</em>. Die Differenz erscheint als eigene Kachel in der
+         Übersicht und als Verlauf in einem zweiten Diagramm darunter.</p>
+
+      <h3>Schalter-Eingänge</h3>
+      <p>Unter <span class="ui">Schalter-Eingänge</span> bekommt jeder Schalter einen Namen (z. B. „Pumpe“) und eine Farbe.
+         Daneben steht live, ob er gerade <span class="pill on">EIN</span> oder <span class="pill off">AUS</span> ist – praktisch zum Prüfen der Verkabelung.</p>
+
+      <h3>Alarm-Hardware testen</h3>
+      <p>Bei den Fühlern auf <span class="ui">🔔 LEDs &amp; Pieper testen</span> klicken: beide LEDs und der Pieper gehen für 3 Sekunden an.
+         Bleibt etwas dunkel oder still, stimmt dort die Verkabelung nicht.</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="bedienung">
+      <h2><span class="num">6</span>Bedienung</h2>
+      <p class="intro">Oben gibt es fünf Seiten: Übersicht, Gruppen, Auswertung &amp; Export, Fehler und Einstellungen.
+         Rechts oben lässt sich alles vergrößern (<kbd>Alt</kbd> <kbd>+</kbd> / <kbd>Alt</kbd> <kbd>−</kbd>) und zwischen hell und dunkel umschalten.</p>
+
+      <h3 id="uebersicht">📈 Übersicht</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h4 style="margin-top:0">Kacheln</h4>
+          <p style="margin:0">Jede Kachel zeigt die aktuelle Temperatur und den Trend pro Stunde (↗ → ↘). Ein Klick blendet die Kurve im
+             Diagramm ein oder aus. Rot umrandete Kacheln sind über der Grenze, blau umrandete darunter.
+             Daneben stehen die ΔT-Paare und die Schalter mit <span class="pill on">EIN</span>/<span class="pill off">AUS</span>.</p>
+        </div>
+        <div class="card">
+          <h4 style="margin-top:0">Anzeige-Modus</h4>
+          <p style="margin:0"><strong>Einzelwerte</strong> zeigt jeden Fühler, <strong>Mittelwerte</strong> pro Gruppe, <strong>Kombiniert</strong> beides.
+             <strong>Min/Max-Band</strong> zeigt bei längeren Zeiträumen die Schwankung als Schatten um die Kurve.</p>
+        </div>
+      </div>
+
+      <h4>Im Diagramm</h4>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Aktion</th><th>Wirkung</th></tr></thead>
+          <tbody>
+            <tr><td>Zeitraum-Knöpfe</td><td>15 Min bis 1 Jahr, oder <span class="ui">Zeitraum…</span> für Von/Bis.</td></tr>
+            <tr><td><strong>Mausrad</strong></td><td>Zoomen. Beim Herauszoomen werden ältere Daten automatisch nachgeladen.</td></tr>
+            <tr><td><strong>Ziehen</strong></td><td>Zeitachse verschieben.</td></tr>
+            <tr><td><kbd>⇧ Umschalt</kbd> + Ziehen</td><td>Bereich markieren → Mittelwert, Minimum und Maximum je Fühler für genau diesen Bereich.</td></tr>
+            <tr><td>Mauszeiger über der Kurve</td><td>Werte aller Fühler und Zustand der Schalter zu diesem Zeitpunkt.</td></tr>
+            <tr><td><span class="ui">PNG</span>-Knopf</td><td>Diagramm als Bild speichern.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure class="diagram">
+        <svg viewBox="0 0 640 210" role="img" aria-label="Beispiel: Schalterspuren unter dem Temperaturverlauf">
+          <rect x="60" y="16" width="560" height="120" rx="6" fill="none" stroke="var(--border)" />
+          <path d="M60 104 C120 98 150 70 210 64 S300 80 340 58 S430 30 480 44 S560 74 620 66" fill="none" stroke="var(--accent)" stroke-width="3" />
+          <path d="M60 120 C130 118 170 104 230 100 S320 108 360 96 S450 84 500 92 S580 104 620 100" fill="none" stroke="var(--green)" stroke-width="3" />
+          <text x="50" y="146" text-anchor="end" class="muted" style="font-size:11px">S1</text>
+          <rect x="60" y="138" width="560" height="14" rx="2" fill="var(--surface-2)" />
+          <rect x="150" y="138" width="130" height="14" rx="2" fill="var(--amber)" />
+          <rect x="400" y="138" width="170" height="14" rx="2" fill="var(--amber)" />
+          <text x="50" y="167" text-anchor="end" class="muted" style="font-size:11px">S2</text>
+          <rect x="60" y="159" width="560" height="14" rx="2" fill="var(--surface-2)" />
+          <rect x="250" y="159" width="220" height="14" rx="2" fill="var(--violet)" />
+          <text x="340" y="198" text-anchor="middle" class="muted" style="font-size:12px">Farbig = Schalter war EIN · grau = AUS · gleiche Zeitachse wie die Temperaturen</text>
+        </svg>
+        <figcaption>Unter dem Temperaturverlauf liegt pro Schalter eine Spur (S1, S2) – so siehst du sofort, ob z. B. die Pumpe lief, als die Temperatur stieg.</figcaption>
+      </figure>
+
+      <h3 id="gruppen-seite">🗂️ Gruppen</h3>
+      <p>Für jede Gruppe ein eigenes Diagramm mit allen zugehörigen Fühlern und dem Gruppen-Mittelwert. Fühler ohne Gruppe erscheinen gesammelt
+         unter „Ohne Gruppe“. Einzelne Fühler lassen sich per Klick ein- und ausblenden.</p>
+
+      <h3 id="auswertung">📊 Auswertung &amp; Export</h3>
+      <ul>
+        <li><strong>Zeitraum wählen:</strong> Schnellwahl (letzte Stunde bis 1 Jahr, Heute, Gestern) oder Von/Bis.</li>
+        <li><strong>Tabellen</strong> je Gruppe und je Fühler: Mittelwert, Minimum und Maximum mit Zeitpunkt, Änderung vom Start bis zum Ende, Trend.
+            Über das Suchfeld lässt sich nach Fühler- oder Gruppennamen filtern.</li>
+        <li><strong>Differenz-Auswertung:</strong> zwei beliebige Quellen frei wählen und die Differenz als Verlauf ansehen.</li>
+        <li><strong>Export:</strong> <span class="ui">⬇ CSV (Excel Deutsch)</span> öffnet sich direkt richtig in Excel oder LibreOffice, außerdem gibt es <span class="ui">⬇ CSV (Standard)</span> und <span class="ui">⬇ JSON</span>.</li>
+      </ul>
+
+      <h3 id="fehlerseite">⚠️ Fehler</h3>
+      <p>Hier steht jede Über- oder Unterschreitung der Warngrenzen. Die Zahl am Reiter zeigt, wie viele Fehler noch offen sind:
+         <span class="pill red">rot</span>, solange ein Fehler gerade ansteht, <span class="pill amber">gelb</span>, wenn er vorbei, aber noch nicht zurückgesetzt ist.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Spalte</th><th>Bedeutung</th></tr></thead>
+          <tbody>
+            <tr><td>Status</td><td><span class="pill red">● läuft</span> Fehler steht noch an · <span class="pill amber">offen</span> vorbei, aber nicht zurückgesetzt · <span class="pill off">✓ zurückgesetzt</span></td></tr>
+            <tr><td>Sensor · Art</td><td>Welcher Fühler, <span class="pill red">▲ zu warm</span> oder <span class="pill blue">▼ zu kalt</span></td></tr>
+            <tr><td>Beginn · Ende · Dauer</td><td>Wann und wie lange der Wert außerhalb der Grenze lag</td></tr>
+            <tr><td>Grenze · Extremwert</td><td>Die eingestellte Grenze und der höchste bzw. tiefste gemessene Wert</td></tr>
+            <tr><td>Abweichung</td><td>Wie weit der Extremwert über bzw. unter der Grenze lag, z. B. „+2,40 K zu warm“</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Oben siehst du, ob die beiden LEDs und der Pieper gerade an sind.
+        <span class="ui">✓ Alle Fehler zurücksetzen</span> quittiert alle beendeten Fehler und schaltet die LEDs aus,
+        <span class="ui">Zurücksetzen</span> in einer Zeile nur diesen einen.
+        <span class="ui">🗑 Zurückgesetzte löschen</span> räumt die Liste auf.</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="alarm">
+      <h2><span class="num">7</span>So funktioniert der Alarm</h2>
+      <p class="intro">Der Pieper meldet, was <em>jetzt</em> los ist. Die LEDs merken sich, dass <em>etwas war</em> – bis du es bestätigst.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Situation</th><th>LED</th><th>Pieper</th><th>Fehlerseite</th></tr></thead>
+          <tbody>
+            <tr><td>Alles im grünen Bereich</td><td><span class="pill off">aus</span></td><td><span class="pill off">still</span></td><td>–</td></tr>
+            <tr><td>Fühler über der Obergrenze</td><td><span class="pill red">rot an</span></td><td><span class="pill amber">piept</span> (Doppelpiep jede Sekunde)</td><td><span class="pill red">● läuft</span></td></tr>
+            <tr><td>Fühler unter der Untergrenze</td><td><span class="pill blue">blau an</span></td><td><span class="pill amber">piept</span></td><td><span class="pill red">● läuft</span></td></tr>
+            <tr><td>Stumm-Taster gedrückt</td><td>bleibt an</td><td><span class="pill off">still</span></td><td><span class="pill red">● läuft</span></td></tr>
+            <tr><td>Wert wieder normal</td><td><strong>bleibt an</strong></td><td><span class="pill off">still</span></td><td><span class="pill amber">offen</span></td></tr>
+            <tr><td>„Fehler zurücksetzen“ geklickt</td><td><span class="pill off">aus</span></td><td><span class="pill off">still</span></td><td><span class="pill off">✓ zurückgesetzt</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>Gut zu wissen</h4>
+      <ul>
+        <li><strong>Stummschalten</strong> geht mit dem Stumm-Taster, mit BUT1 auf dem Board oder mit <span class="ui">🔇 Pieper aus</span> im roten Warnbanner bzw. auf der Fehlerseite.</li>
+        <li>Der Pieper meldet sich <strong>von selbst wieder</strong>, sobald ein <em>weiterer</em> Fühler in den Alarm geht oder nach dem Ende aller Alarme ein neuer auftritt.</li>
+        <li>Ein Fehler, der <strong>noch läuft</strong>, lässt sich nicht zurücksetzen – erst wenn der Wert wieder im Normalbereich ist. So verschweigt die LED nie einen bestehenden Fehler.</li>
+        <li>Pendelt ein Wert um die Grenze, entsteht <strong>kein neuer Eintrag</strong>, solange er innerhalb einer Minute wieder darüber liegt – der bestehende läuft weiter.</li>
+        <li><strong>Ausgeblendete</strong> Fühler lösen keinen Alarm aus.</li>
+        <li>Das Fehlerprotokoll liegt auf der SD-Karte, übersteht Neustarts und fasst bis zu 200 Einträge (die ältesten zurückgesetzten fallen zuerst heraus).</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="speicher">
+      <h2><span class="num">8</span>Speicher &amp; SD-Karte</h2>
+      <p class="intro">Die Messwerte werden gesammelt und gebündelt geschrieben – das schont die SD-Karte, bei einem Stromausfall gehen höchstens ein paar Sekunden verloren.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Stufe</th><th>Auflösung</th><th>Aufbewahrung (Standard)</th></tr></thead>
+          <tbody>
+            <tr><td>Rohdaten</td><td>alle 10 Sekunden</td><td>7 Tage</td></tr>
+            <tr><td>Minutenwerte</td><td>1 × pro Minute (Mittel, Min, Max)</td><td>90 Tage</td></tr>
+            <tr><td>Stundenwerte</td><td>1 × pro Stunde</td><td>dauerhaft</td></tr>
+            <tr><td>Tageswerte</td><td>1 × pro Tag</td><td>dauerhaft</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Die Aufbewahrung lässt sich unter <span class="ui">Einstellungen → Datenspeicherung</span> ändern. Dort zeigt ein Rechner,
+         wie lange die SD-Karte bei deiner Fühleranzahl reicht. Die Diagramme wählen automatisch die passende Stufe.</p>
+      <ul>
+        <li><span class="ui">💾 Puffer jetzt auf SD sichern</span> – <strong>vor dem Herausnehmen der Karte</strong> klicken.</li>
+        <li><span class="ui">🔄 SD neu einbinden</span> – nach dem Wiedereinstecken der Karte.</li>
+        <li><span class="ui">⏻ Neustart</span> – sichert zuerst alle Messwerte, dann startet das Gerät neu.</li>
+      </ul>
+      <div class="callout"><span class="ico">ℹ️</span>
+        <p>Die SD-Karte muss <strong>FAT32</strong> formatiert sein. Karten über 32 GB kommen oft als exFAT – dann am PC auf FAT32 umformatieren.
+           Namen, Gruppen und Einstellungen werden zusätzlich im Gerät gesichert.</p>
+      </div>
+
+      <h4>Netzwerk</h4>
+      <p>Unter <span class="ui">Einstellungen → Netzwerk</span> lassen sich eine feste IP-Adresse und der Gerätename einstellen. Für ein zweites Gerät im
+         selben Netz den Namen ändern (z. B. <code>keller</code>) – dann ist es unter <code>http://keller.local/</code> erreichbar.
+         Die Uhrzeit kommt aus dem Internet; ohne Internet übernimmt das Gerät die Uhrzeit des Browsers, sobald die Seite geöffnet wird.</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="updates">
+      <h2><span class="num">9</span>Updates</h2>
+      <p class="intro">Ohne USB-Kabel, direkt in der Weboberfläche. Messwerte, Namen und Einstellungen bleiben erhalten.</p>
+      <ol class="steps">
+        <li>Auf der <a href="https://github.com/Blo-cK/TemperaturUebersicht/releases" target="_blank" rel="noopener">Release-Seite</a> bei der neuesten Version die Datei <code>tempuebersicht-…-update.bin</code> herunterladen.</li>
+        <li>In der Weboberfläche <span class="ui">Einstellungen → Firmware-Update</span> öffnen, die Datei auswählen und auf <span class="ui">Update installieren</span> klicken.</li>
+        <li>Das Gerät startet neu, die Seite lädt sich nach etwa 10 Sekunden von selbst neu.</li>
+      </ol>
+      <div class="callout warn"><span class="ico">⚠️</span>
+        <p>Die Datei <code>…-komplett.bin</code> ist nur für die Installation per USB und wird beim Web-Update abgelehnt.
+           Nach einem Update die Seite einmal mit <kbd>Strg</kbd> + <kbd>⇧</kbd> + <kbd>R</kbd> neu laden, damit der Browser keine alte Version anzeigt.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="probleme">
+      <h2><span class="num">10</span>Probleme lösen</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Problem</th><th>Lösung</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Keine Fühler gefunden</strong></td><td>4,7-kΩ-Widerstand zwischen +3,3 V und Daten vorhanden? Adern vertauscht (Daten = gelb)? Fühler einzeln nacheinander testen.</td></tr>
+            <tr><td><strong>Alle Fühler plötzlich offline</strong></td><td>Ein einzelner Fühler mit Wackelkontakt oder Kurzschluss legt den ganzen Strang lahm. Fühler nacheinander abklemmen, bis die anderen wiederkommen – dann ist der letzte abgeklemmte der Übeltäter. Besonders nach dem Anfassen oder Umstecken prüfen.</td></tr>
+            <tr><td><strong>Ein Fühler fällt zeitweise aus</strong></td><td>Klemmen und Lötstellen prüfen. Bei langen Kabeln einen kleineren Widerstand (2,2 kΩ) probieren.</td></tr>
+            <tr><td><strong>LED bleibt an, obwohl alles normal ist</strong></td><td>So gewollt: Auf der Seite <span class="ui">Fehler</span> den Fehler zurücksetzen.</td></tr>
+            <tr><td><strong>LED oder Pieper bleibt beim Test aus</strong></td><td>LED verkehrt herum (langes Beinchen zum Widerstand)? Transistor-Beinchen E-B-C richtig? Passiver statt aktiver Summer?</td></tr>
+            <tr><td><strong>Schalter zeigt immer AUS</strong></td><td>Ein äußeres Beinchen muss an GND, das mittlere an den GPIO. Unter Einstellungen → Schalter-Eingänge siehst du den Zustand live.</td></tr>
+            <tr><td><strong>Stumm-Taster reagiert nicht</strong></td><td>Er muss an GPIO34 und GND. Zum Vergleich BUT1 auf dem Board drücken.</td></tr>
+            <tr><td><strong>Keine Daten gespeichert / „SD-Karte fehlt“</strong></td><td>Karte richtig eingesteckt? Am PC auf FAT32 formatieren, dann <span class="ui">🔄 SD neu einbinden</span>.</td></tr>
+            <tr><td><strong>Weboberfläche nicht erreichbar</strong></td><td>LAN-Kabel steckt, Link-LED an der Buchse leuchtet? IP-Adresse im Router nachsehen (Abschnitt 4). Board kurz stromlos machen.</td></tr>
+            <tr><td><strong>Neue Knöpfe fehlen nach einem Update</strong></td><td>Seite mit <kbd>Strg</kbd> + <kbd>⇧</kbd> + <kbd>R</kbd> neu laden.</td></tr>
+            <tr><td><strong>Gerät hängt</strong></td><td><span class="ui">Einstellungen → Datenspeicherung → ⏻ Neustart</span> – sichert vorher alle Messwerte.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Fragen oder Fehler? <a href="https://github.com/Blo-cK/TemperaturUebersicht/issues" target="_blank" rel="noopener">Issue auf GitHub öffnen</a>.</p>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="inner">
+    <span>🌡️ TempÜbersicht · Olimex ESP32-POE-ISO</span>
+    <span><a href="./">Installation</a> · <a href="https://github.com/Blo-cK/TemperaturUebersicht" target="_blank" rel="noopener">GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+  // Aktiven Abschnitt im Inhaltsverzeichnis hervorheben
+  const links = Array.from(document.querySelectorAll('nav.toc a'));
+  const targets = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const setActive = id => links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+  const obs = new IntersectionObserver(entries => {
+    const visible = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    if (visible[0]) setActive(visible[0].target.id);
+  }, { rootMargin: '0px 0px -70% 0px' });
+  targets.forEach(t => obs.observe(t));
+</script>
+</body>
+</html>

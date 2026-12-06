@@ -6,6 +6,8 @@ Heimnetz angezeigt – ganz ohne Cloud, App oder Internet.
 
 **➡️ Installation: <https://blo-ck.github.io/TemperaturUebersicht/>** (Chrome oder Edge am PC, Board per USB anstecken, Knopf drücken – fertig)
 
+**📖 Ausführliche Anleitung mit Verkabelung (Fühler, Alarm-LEDs, Pieper, Schalter) und Bedienung: <https://blo-ck.github.io/TemperaturUebersicht/anleitung.html>**
+
 ---
 
 ## Inhalt
