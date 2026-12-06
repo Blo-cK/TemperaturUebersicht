@@ -304,65 +304,58 @@
          Pins <strong>GPIO32, GPIO33 und GPIO34</strong> der seitlichen Stiftleiste – die GPIO-Nummern stehen auf der Platine.</p>
 
       <figure class="diagram">
-        <svg viewBox="0 0 640 300" role="img" aria-label="Belegung der UEXT-Buchse">
-          <defs>
-            <style>
-              .pinbox { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
-              .lbl { font-size: 13px; font-weight: 600; }
-              .sub { font-size: 11.5px; }
-            </style>
-          </defs>
-          <text x="320" y="24" text-anchor="middle" class="lbl">UEXT-Buchse (Draufsicht, Pin 1 = eckiges Lötpad / Dreieck)</text>
-          <rect x="210" y="70" width="220" height="104" rx="10" class="board" stroke-width="1.5" />
-          <!-- obere Reihe: 1 3 5 7 9 -->
-          <g>
-            <rect x="222" y="82" width="32" height="32" rx="4" fill="var(--wire-power)" opacity="0.9" />
-            <rect x="264" y="82" width="32" height="32" rx="4" fill="var(--wire-data)" opacity="0.9" />
-            <rect x="306" y="82" width="32" height="32" rx="4" fill="var(--violet)" opacity="0.9" />
-            <rect x="348" y="82" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
-            <rect x="390" y="82" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
-            <text x="238" y="103" text-anchor="middle" class="lbl" style="fill:#fff">1</text>
-            <text x="280" y="103" text-anchor="middle" class="lbl" style="fill:#111">3</text>
-            <text x="322" y="103" text-anchor="middle" class="lbl" style="fill:#fff">5</text>
-            <text x="364" y="103" text-anchor="middle" class="lbl muted">7</text>
-            <text x="406" y="103" text-anchor="middle" class="lbl muted">9</text>
-          </g>
-          <!-- untere Reihe: 2 4 6 8 10 -->
-          <g>
-            <rect x="222" y="130" width="32" height="32" rx="4" fill="var(--wire-gnd)" />
-            <rect x="264" y="130" width="32" height="32" rx="4" class="pinbox" />
-            <rect x="306" y="130" width="32" height="32" rx="4" fill="var(--red)" opacity="0.9" />
-            <rect x="348" y="130" width="32" height="32" rx="4" class="pinbox" stroke-dasharray="3 3" />
-            <rect x="390" y="130" width="32" height="32" rx="4" fill="var(--blue)" opacity="0.9" />
-            <text x="238" y="151" text-anchor="middle" class="lbl" style="fill:var(--bg)">2</text>
-            <text x="280" y="151" text-anchor="middle" class="lbl muted">4</text>
-            <text x="322" y="151" text-anchor="middle" class="lbl" style="fill:#fff">6</text>
-            <text x="364" y="151" text-anchor="middle" class="lbl muted">8</text>
-            <text x="406" y="151" text-anchor="middle" class="lbl" style="fill:#fff">10</text>
-          </g>
-          <!-- Beschriftungen oben -->
-          <line x1="238" y1="82" x2="120" y2="48" stroke="var(--wire-power)" stroke-width="1.5" />
-          <text x="116" y="44" text-anchor="end" class="lbl">1 · +3,3 V</text>
-          <text x="116" y="59" text-anchor="end" class="sub muted">Fühler rot, 4,7 kΩ, Summer +</text>
-          <line x1="280" y1="82" x2="250" y2="40" stroke="var(--wire-data)" stroke-width="1.5" />
-          <text x="250" y="36" text-anchor="middle" class="sub">3 · GPIO4 – Fühler Daten</text>
-          <line x1="322" y1="82" x2="420" y2="46" stroke="var(--violet)" stroke-width="1.5" />
-          <text x="424" y="44" class="lbl">5 · GPIO16</text>
-          <text x="424" y="59" class="sub muted">Pieper (über Transistor)</text>
-          <!-- Beschriftungen unten -->
-          <line x1="238" y1="162" x2="120" y2="210" stroke="var(--wire-gnd)" stroke-width="1.5" />
-          <text x="116" y="214" text-anchor="end" class="lbl">2 · GND (Masse)</text>
-          <text x="116" y="229" text-anchor="end" class="sub muted">alle Minus-/GND-Leitungen</text>
-          <line x1="322" y1="162" x2="300" y2="246" stroke="var(--red)" stroke-width="1.5" />
-          <text x="300" y="262" text-anchor="middle" class="lbl">6 · GPIO13</text>
-          <text x="300" y="277" text-anchor="middle" class="sub muted">LED rot „zu warm“</text>
-          <line x1="406" y1="162" x2="470" y2="210" stroke="var(--blue)" stroke-width="1.5" />
-          <text x="474" y="214" class="lbl">10 · GPIO5</text>
-          <text x="474" y="229" class="sub muted">LED blau „zu kalt“</text>
-          <text x="520" y="120" class="sub muted">7 · 8 · 9 gestrichelt:</text>
-          <text x="520" y="135" class="sub muted">SD-Karte – frei lassen!</text>
-        </svg>
-        <figcaption>Farbige Pins sind belegt, gestrichelte gehören zur SD-Karte und bleiben frei. Pin 4 wird nicht benutzt.</figcaption>
+        <svg viewBox="0 0 640 380" role="img" aria-label="Belegung der UEXT-Buchse">
+<text x="320" y="30" text-anchor="middle" style="font-size:15px;font-weight:700">UEXT-Buchse</text>
+<text x="320" y="50" text-anchor="middle" class="muted" style="font-size:11.5px">Lage wie auf dem Board-Aufdruck · Kerbe links</text>
+<rect x="276" y="66" width="88" height="262" rx="4" fill="var(--surface-2)" stroke="var(--muted)" stroke-width="2"/>
+<path d="M286 160 V76 H354 V318 H286 V216" fill="none" stroke="var(--muted)" stroke-width="4" stroke-linejoin="round"/>
+<rect x="268" y="162" width="22" height="52" fill="var(--surface)"/>
+<path d="M206 188 H258" stroke="var(--amber)" stroke-width="2.5"/><path d="M258 182 L268 188 L258 194 z" fill="var(--amber)"/>
+
+<rect x="286" y="82" width="28" height="28" rx="4" fill="var(--wire-power)"/>
+<text x="300" y="101" text-anchor="middle" style="font-size:12px;font-weight:800;fill:#fff">1</text>
+<text x="190" y="95" text-anchor="end" style="font-size:13px;font-weight:700">+3,3 V</text>
+<text x="190" y="110" text-anchor="end" class="muted" style="font-size:11px">Fühler rot · 4,7 kΩ · Summer +</text>
+<rect x="326" y="82" width="28" height="28" rx="4" fill="var(--wire-gnd)"/>
+<text x="340" y="101" text-anchor="middle" style="font-size:12px;font-weight:800;fill:var(--bg)">2</text>
+<text x="414" y="95" style="font-size:13px;font-weight:700">GND</text>
+<text x="414" y="110" class="muted" style="font-size:11px">alle GND-/Minus-Leitungen</text>
+<rect x="286" y="128" width="28" height="28" rx="4" fill="var(--wire-data)"/>
+<text x="300" y="147" text-anchor="middle" style="font-size:12px;font-weight:800;fill:#111">3</text>
+<text x="190" y="141" text-anchor="end" style="font-size:13px;font-weight:700">GPIO4</text>
+<text x="190" y="156" text-anchor="end" class="muted" style="font-size:11px">Fühler Daten (gelb)</text>
+<rect x="326" y="128" width="28" height="28" rx="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/>
+<text x="340" y="147" text-anchor="middle" class="muted" style="font-size:12px;font-weight:700">4</text>
+<text x="414" y="141" class="muted" style="font-size:13px;font-weight:700">GPIO36</text>
+<text x="414" y="156" class="muted" style="font-size:11px">frei</text>
+<rect x="286" y="174" width="28" height="28" rx="4" fill="var(--violet)"/>
+<text x="300" y="193" text-anchor="middle" style="font-size:12px;font-weight:800;fill:#fff">5</text>
+<text x="190" y="187" text-anchor="end" style="font-size:13px;font-weight:700">GPIO16</text>
+<text x="190" y="202" text-anchor="end" class="muted" style="font-size:11px">Pieper über Transistor</text>
+<rect x="326" y="174" width="28" height="28" rx="4" fill="var(--red)"/>
+<text x="340" y="193" text-anchor="middle" style="font-size:12px;font-weight:800;fill:#fff">6</text>
+<text x="414" y="187" style="font-size:13px;font-weight:700">GPIO13</text>
+<text x="414" y="202" class="muted" style="font-size:11px">LED rot „zu warm“</text>
+<rect x="286" y="220" width="28" height="28" rx="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="300" y="239" text-anchor="middle" class="muted" style="font-size:12px;font-weight:700">7</text>
+<text x="190" y="233" text-anchor="end" class="muted" style="font-size:13px;font-weight:700">GPIO15</text>
+<text x="190" y="248" text-anchor="end" class="muted" style="font-size:11px">SD-Karte – frei lassen</text>
+<rect x="326" y="220" width="28" height="28" rx="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="340" y="239" text-anchor="middle" class="muted" style="font-size:12px;font-weight:700">8</text>
+<text x="414" y="233" class="muted" style="font-size:13px;font-weight:700">GPIO2</text>
+<text x="414" y="248" class="muted" style="font-size:11px">SD-Karte – frei lassen</text>
+<rect x="286" y="266" width="28" height="28" rx="4" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3"/>
+<text x="300" y="285" text-anchor="middle" class="muted" style="font-size:12px;font-weight:700">9</text>
+<text x="190" y="279" text-anchor="end" class="muted" style="font-size:13px;font-weight:700">GPIO14</text>
+<text x="190" y="294" text-anchor="end" class="muted" style="font-size:11px">SD-Karte – frei lassen</text>
+<rect x="326" y="266" width="28" height="28" rx="4" fill="var(--blue)"/>
+<text x="340" y="285" text-anchor="middle" style="font-size:12px;font-weight:800;fill:#fff">10</text>
+<text x="414" y="279" style="font-size:13px;font-weight:700">GPIO5</text>
+<text x="414" y="294" class="muted" style="font-size:11px">LED blau „zu kalt“</text>
+<text x="234" y="180" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:var(--amber)">Kerbe</text>
+<text x="320" y="356" text-anchor="middle" class="muted" style="font-size:11.5px">Links ungerade Pins (1, 3, 5, 7, 9) · rechts gerade Pins (2, 4, 6, 8, 10)</text>
+</svg>
+        <figcaption>Farbige Pins sind belegt. Gestrichelte Pins (7, 8, 9) gehören zur SD-Karte und bleiben frei, Pin 4 wird nicht benutzt.</figcaption>
       </figure>
 
       <div class="table-wrap">
@@ -469,7 +462,8 @@
       </figure>
 
       <div class="callout"><span class="ico">ℹ️</span>
-        <p>Die blaue LED kann beim Einschalten des Geräts kurz glimmen. Das ist normal und harmlos.</p>
+        <p>Auf dem Board sitzen an GPIO5, GPIO13 und GPIO16 Pull-up-Widerstände. Deshalb können die LEDs beim Einschalten kurz glimmen
+           und der Pieper kurz anschlagen, bis das Gerät gestartet ist. Das ist normal und harmlos.</p>
       </div>
 
       <!-- ---------- Pieper ---------- -->
@@ -564,8 +558,8 @@
       </figure>
 
       <div class="callout"><span class="ico">ℹ️</span>
-        <p>Nur <strong>GPIO34</strong> funktioniert ohne Widerstand. Die Pins 35, 36 und 39 haben keinen eingebauten Pull-up-Widerstand – ohne zusätzlichen Widerstand
-           würden dort zufällig „Tastendrücke“ erkannt.</p>
+        <p>Der Taster gehört an <strong>GPIO34</strong> – nur dieser Pin wird als Stumm-Taster abgefragt. GPIO35 und GPIO39 eignen sich ohnehin nicht:
+           Sie haben keinen Pull-up-Widerstand, ohne zusätzlichen Widerstand würden dort zufällig „Tastendrücke“ erkannt.</p>
       </div>
 
       <!-- ---------- Schalter ---------- -->
