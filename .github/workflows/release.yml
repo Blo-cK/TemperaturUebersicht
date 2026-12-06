@@ -2,7 +2,8 @@
 # Bei einem Versions-Tag (z. B. "git tag v1.2.0 && git push --tags") zusätzlich:
 #   - GitHub-Release mit  tempuebersicht-<version>-komplett.bin  (Erstinstallation, Offset 0x0)
 #                   und   tempuebersicht-<version>-update.bin    (Update über die Weboberfläche)
-#   - Web-Installer auf GitHub Pages aktualisieren
+#   - danach die Webseite (Installer + Anleitung) über pages.yml vom Zweig main aus neu veröffentlichen
+#     (GitHub Pages erlaubt in diesem Repository nur Veröffentlichungen von main)
 name: Build & Release
 
 on:
@@ -13,8 +14,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -53,26 +53,14 @@ jobs:
       - name: Installationsdateien erzeugen
         run: |
           B=.pio/build/esp32-poe-iso
-          mkdir -p dist site
+          mkdir -p dist
           esptool --chip esp32 merge-bin -o "dist/tempuebersicht-${FW_VERSION}-komplett.bin" \
             --flash-mode dio --flash-freq 40m --flash-size 4MB \
             0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
             0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
             0x10000 $B/firmware.bin
           cp $B/firmware.bin "dist/tempuebersicht-${FW_VERSION}-update.bin"
-          cp installer/*.html site/
-          cp "dist/tempuebersicht-${FW_VERSION}-komplett.bin" site/firmware.bin
-          cat > site/manifest.json <<EOF
-          {
-            "name": "TempÜbersicht",
-            "version": "${FW_VERSION}",
-            "new_install_prompt_erase": true,
-            "builds": [
-              { "chipFamily": "ESP32", "parts": [ { "path": "firmware.bin", "offset": 0 } ] }
-            ]
-          }
-          EOF
-          ls -la dist site
+          ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -91,18 +79,8 @@ jobs:
 
             Die Datei `…-komplett.bin` ist nur für die USB-Erstinstallation (Offset 0x0), nicht für das Web-Update.
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Webseite mit der neuen Firmware veröffentlichen
         if: startsWith(github.ref, 'refs/tags/v')
-        with:
-          path: site
-
-  pages:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"

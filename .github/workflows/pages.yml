@@ -1,0 +1,66 @@
+# Veröffentlicht die Webseite auf GitHub Pages: Web-Installer (index.html) + Anleitung (anleitung.html).
+# Die Firmware für den Installer kommt aus dem neuesten GitHub-Release (…-komplett.bin).
+# Läuft vom Zweig main aus – nur das erlaubt die Pages-Umgebung dieses Repositorys.
+#   - automatisch, wenn sich die Webseite auf main ändert
+#   - automatisch nach jedem Release (angestoßen von release.yml)
+#   - manuell: Actions → "Webseite veröffentlichen" → Run workflow
+name: Webseite veröffentlichen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "installer/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Webseite mit neuester Release-Firmware zusammenstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site
+          cp installer/*.html site/
+          TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "Neuestes Release: $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*-komplett.bin" --dir dl
+          mv dl/*-komplett.bin site/firmware.bin
+          cat > site/manifest.json <<EOF
+          {
+            "name": "TempÜbersicht",
+            "version": "${TAG}",
+            "new_install_prompt_erase": true,
+            "builds": [
+              { "chipFamily": "ESP32", "parts": [ { "path": "firmware.bin", "offset": 0 } ] }
+            ]
+          }
+          EOF
+          ls -la site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
